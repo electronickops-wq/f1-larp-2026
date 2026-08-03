@@ -13,8 +13,10 @@ import {
   type SafetyCarState,
 } from '@f1/shared';
 import { store } from '../state/store.js';
+import { toastAll } from '../socket.js';
 import { currentPhase, currentTrackId } from '../state/phase.js';
 import {
+  botFormSigma,
   carPaceFactor,
   driverPaceFactor,
   reliabilityPerLap,
@@ -32,8 +34,12 @@ import {
 const TICK_MS = 50;
 /** Телеметрия уходит клиентам вдвое реже симуляции — 10 кадров в секунду хватает глазу. */
 const BROADCAST_EVERY = 2;
-/** Сколько ждём отставших после финиша лидера, прежде чем закрыть протокол. */
-const FINISH_GRACE_MS = 15_000;
+/**
+ * Аварийный предел ожидания отставших после финиша лидера, в длинах круга.
+ * Не «сколько ждём нормальных отстающих» — их ждём всегда, — а страховка
+ * от машины, которая по какой-то причине никогда не доедет.
+ */
+const FINISH_GRACE_LAPS = 3;
 
 interface CarRuntime {
   /** Когда можно снова разыгрывать обгон, мс от старта гонки. */
@@ -98,8 +104,11 @@ export function createRace(state: GameState): RaceState {
       tyreAge: 0,
       stopsMade: 0,
       plannedStops: stops,
+      mandatoryStopsWaived: false,
       status: 'GRID',
       pitTimeLeft: 0,
+      pitLaneProgress: 0,
+      pitLaneTotalMs: 0,
       battery: 100,
       performance: 1,
       lastLapMs: 0,
@@ -227,6 +236,10 @@ function applyStartPerformance(state: GameState): void {
   if (!race) return;
 
   for (const car of Object.values(race.cars)) {
+    // Сошедшие и уже финишировавшие в рестарте не участвуют: раньше эта строка
+    // ставила RUNNING всем подряд и красный флаг воскрешал разбитые машины.
+    if (car.status === 'DNF' || car.status === 'FINISHED') continue;
+
     const driver = state.drivers.find((d) => d.id === car.driverId);
     car.status = 'RUNNING';
 
@@ -360,9 +373,20 @@ function advanceCars(state: GameState, race: RaceState): void {
 
     if (car.status === 'PIT_LANE') {
       car.pitTimeLeft -= TICK_MS;
+      /*
+       * Машина не замирает на месте, а ползёт по пит-лейну: сначала заезд,
+       * потом стоянка у боксов, потом выезд. Прогресс нужен экрану,
+       * чтобы нарисовать её на отдельной нитке трассы.
+       */
+      car.pitLaneProgress = clamp(
+        1 - car.pitTimeLeft / Math.max(1, car.pitLaneTotalMs || 1),
+        0,
+        1,
+      );
       if (car.pitTimeLeft <= 0) {
         car.status = 'RUNNING';
         car.pitTimeLeft = 0;
+        car.pitLaneProgress = 0;
         const rt = runtime.get(car.driverId);
         if (rt) rt.pitChallengeId = null;
       }
@@ -421,17 +445,22 @@ function completeLap(state: GameState, race: RaceState, car: CarState, lapMs: nu
     return;
   }
 
-  // Плановая остановка.
-  if (car.plannedStops.includes(car.lap) && car.stopsMade < requiredStops(car.compound)) {
+  // Плановая остановка — в конце назначенного круга.
+  // Заезд под дождь или под нейтрализацию закрывает программу досрочно.
+  if (
+    !car.mandatoryStopsWaived &&
+    car.plannedStops.includes(car.lap) &&
+    car.stopsMade < requiredStops(car.compound)
+  ) {
     enterPit(state, car, car.compound === 'WET' ? 'WET' : car.compound);
   }
 
   onCarLapCompleted(state, car);
 
-  // Форма ИИ-пилота гуляет от круга к кругу.
+  // Форма ИИ-пилота гуляет от круга к кругу — но у мастера заметно меньше.
   const driver = state.drivers.find((d) => d.id === car.driverId);
   if (driver && !driver.isPlayer) {
-    car.performance = clamp(1 + gaussian(0, 0.012), 0.96, 1.04);
+    car.performance = clamp(1 + gaussian(0, botFormSigma(driver.rating)), 0.975, 1.025);
   }
 }
 
@@ -456,6 +485,12 @@ export function enterPit(state: GameState, car: CarState, compound: Compound): v
     // Ботовская команда обслуживает машину сама, с разбросом по качеству.
     car.pitTimeLeft = cfg.pitStopBaseMs + Math.round(Math.random() * cfg.pitStopPenaltyMaxMs * 0.5);
   }
+
+  // Проезд по пит-лейну добавляется ко времени работы механиков: машина
+  // заметно ползёт мимо боксов, а не исчезает с трассы на месте.
+  car.pitTimeLeft += cfg.pitLaneTransitMs;
+  car.pitLaneTotalMs = car.pitTimeLeft;
+  car.pitLaneProgress = 0;
 }
 
 /** Итог мини-игры пит-стопа от директора. */
@@ -553,14 +588,44 @@ function resolveTraffic(state: GameState, race: RaceState): void {
       continue;
     }
 
+    // Между ботами решает темп: без этого медленная машина проходила быструю
+    // просто по броску кубика, и порядок на трассе переставал что-либо значить.
     const paceDelta = currentLapMs(state, ahead) - currentLapMs(state, car);
     const chance = clamp(
-      0.08 + (paceDelta / 1_000) * 0.35 + track.overtaking * 0.18,
-      0.02,
+      0.04 + (paceDelta / 1_000) * 0.5 + track.overtaking * 0.18,
+      0.01,
       0.6,
     );
     if (Math.random() < chance) performOvertake(race, car, ahead);
   }
+}
+
+/**
+ * Шанс, что попытка обгона удастся.
+ *
+ * Раньше удачный QTE проходил соперника безусловно, поэтому игроки резали
+ * пелотон насквозь независимо от того, кого обгоняют. Теперь качество нажатия —
+ * лишь половина дела: против машины, которая быстрее, даже идеальный вход
+ * срабатывает не всегда.
+ *
+ * @param quality 0..1 — насколько хорошо игрок отработал QTE.
+ */
+export function overtakeChance(
+  state: GameState,
+  car: CarState,
+  rival: CarState,
+  quality: number,
+): number {
+  const track = getTrack(state.race!.trackId);
+  // Положительная дельта — преследователь быстрее.
+  const paceDelta = currentLapMs(state, rival) - currentLapMs(state, car);
+
+  const fromQte = 0.12 + quality * 0.55;
+  const fromPace = clamp(paceDelta / 900, -0.4, 0.3);
+  const fromTrack = track.overtaking * 0.15;
+  const fromBattery = car.battery >= 25 ? 0.05 : -0.12;
+
+  return clamp(fromQte + fromPace + fromTrack + fromBattery, 0.03, 0.9);
 }
 
 /** Меняет местами дистанции — визуально это выглядит как проход по прямой. */
@@ -582,9 +647,15 @@ export function performOvertake(race: RaceState, car: CarState, ahead: CarState)
   });
 }
 
+/**
+ * Гонка кончается, когда финишировали все, а не первые доехавшие.
+ *
+ * Прежняя версия закрывала протокол через 15 секунд после лидера — на круге в
+ * минуту это отсекало почти весь пелотон. Теперь ждём каждого; аварийный
+ * предел нужен лишь на случай, если машина застряла и никогда не доедет.
+ */
 function checkFinish(state: GameState, race: RaceState): boolean {
   const cars = Object.values(race.cars);
-  const anyFinished = cars.some((c) => c.status === 'FINISHED');
   const stillRunning = cars.filter((c) => c.status === 'RUNNING' || c.status === 'PIT_LANE');
 
   if (!stillRunning.length) {
@@ -592,11 +663,13 @@ function checkFinish(state: GameState, race: RaceState): boolean {
     return true;
   }
 
+  const anyFinished = cars.some((c) => c.status === 'FINISHED');
   if (anyFinished) {
-    finishDeadline ??= Date.now() + FINISH_GRACE_MS;
+    // Запас щедрый: нормальный отстающий укладывается в круг с небольшим хвостом.
+    finishDeadline ??= Date.now() + state.config.lapDurationMs * FINISH_GRACE_LAPS;
     if (Date.now() >= finishDeadline) {
-      // Отставших классифицируем по пройденной дистанции.
       for (const car of stillRunning) {
+        // Дистанцию не трогаем: по ней их и расставит протокол.
         car.status = 'FINISHED';
         car.finishedAtMs = car.raceTimeMs;
       }
@@ -617,6 +690,10 @@ export function pushEvent(race: RaceState, event: Omit<RaceEvent, 'id' | 'ts'>):
 /* ------------------------------------------------------------------ */
 
 export function setWeather(rain: boolean): Ack {
+  // Погода меняет всё — и пилоты, и директора должны узнать об этом сразу,
+  // а не догадаться по внезапно поехавшим QTE.
+  toastAll(rain ? 'race.notify.rainStart' : 'race.notify.rainStop', rain ? 'warn' : 'info');
+
   store.mutate((state) => {
     const race = state.race;
     if (!race) return;
@@ -631,7 +708,11 @@ export function setWeather(rain: boolean): Ack {
         const team = state.teams.find((tm) => tm.id === car.teamId);
         if (team?.isPlayerTeam) continue;
         if (car.status !== 'RUNNING' || car.compound === 'WET') continue;
-        if (Math.random() < 0.7) enterPit(state, car, 'WET');
+        if (Math.random() < 0.7) {
+          enterPit(state, car, 'WET');
+          // Тот же порядок, что и у игроков: заезд под дождь закрывает программу.
+          car.mandatoryStopsWaived = true;
+        }
       }
     }
   });
@@ -639,6 +720,11 @@ export function setWeather(rain: boolean): Ack {
 }
 
 export function setSafetyCar(mode: SafetyCarState): Ack {
+  toastAll(
+    mode === 'SC' ? 'race.notify.sc' : mode === 'VSC' ? 'race.notify.vsc' : 'race.notify.green',
+    mode === 'NONE' ? 'success' : 'warn',
+  );
+
   store.mutate((state) => {
     const race = state.race;
     if (!race) return;
@@ -665,8 +751,9 @@ export function redFlag(): Ack {
     pushEvent(race, { kind: 'RED_FLAG', textKey: 'race.event.redFlag' });
 
     // Порядок на рестарте — тот, что был на момент остановки.
+    // Сошедшие и финишировавшие остаются как есть: гонка для них уже кончилась.
     const order = Object.values(race.cars)
-      .filter((c) => c.status !== 'DNF')
+      .filter((c) => c.status !== 'DNF' && c.status !== 'FINISHED')
       .sort((a, b) => a.position - b.position);
     order.forEach((car, index) => {
       car.gridPosition = index + 1;
@@ -720,12 +807,21 @@ export function finishRaceNow(): Ack {
   return { ok: true };
 }
 
-/** Внеплановый заезд в боксы по команде директора — например, под дождь. */
-export function pitNow(teamId: string, driverId: string, compound: Compound): Ack {
+/**
+ * Внеплановый заезд в боксы.
+ *
+ * Свободный вызов в любой момент убран: он обесценивал выбор кругов остановки
+ * на этапе стратегии. Остались два законных повода — уйти на дождевую резину,
+ * когда пошёл дождь, и воспользоваться нейтрализацией. И то и другое закрывает
+ * обязательную программу остановок: дальше пилот едет до финиша.
+ */
+export function pitNow(teamId: string, driverId: string): Ack {
   let result: Ack = { ok: false, errorKey: 'err.notYourPhase' };
+
   store.mutate((state) => {
     const race = state.race;
     if (!race || race.status !== 'RUNNING') return;
+
     const car = race.cars[driverId];
     if (!car || car.teamId !== teamId) {
       result = { ok: false, errorKey: 'err.badTarget' };
@@ -735,9 +831,26 @@ export function pitNow(teamId: string, driverId: string, compound: Compound): Ac
       result = { ok: false, errorKey: 'err.unavailable' };
       return;
     }
-    enterPit(state, car, compound);
+
+    const raining = race.weather === 'RAIN';
+    const neutralised = race.safetyCar !== 'NONE';
+
+    if (!raining && !neutralised) {
+      result = { ok: false, errorKey: 'race.pitNotAllowed' };
+      return;
+    }
+    // Под дождём смысл только в дождевой резине.
+    if (raining && car.compound === 'WET') {
+      result = { ok: false, errorKey: 'err.unavailable' };
+      return;
+    }
+
+    // Дождь диктует дождевые, нейтрализация — мягкие.
+    enterPit(state, car, raining ? 'WET' : 'SOFT');
+    car.mandatoryStopsWaived = true;
     result = { ok: true, messageKey: 'race.pitCalled' };
   });
+
   return result;
 }
 

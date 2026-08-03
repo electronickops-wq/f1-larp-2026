@@ -1,5 +1,11 @@
 import { useState } from 'react';
-import { driverFullName, formatMoney, getPhase, type AdminCommand } from '@f1/shared';
+import {
+  driverFullName,
+  formatMoney,
+  getPhase,
+  type AdminCommand,
+  type RaceResult,
+} from '@f1/shared';
 import { useApp } from '../../lib/store.js';
 import { useT } from '../../lib/i18n.js';
 import { Section, Empty } from '../../components/ui.js';
@@ -235,7 +241,8 @@ function ResultsControl({ send }: { send: Send }) {
     >
       {result ? (
         <>
-          <ResultsTable result={result} />
+          {!result.approved && <ResultsReorder result={result} send={send} />}
+          {result.approved && <ResultsTable result={result} />}
           <button
             className="btn btn-primary mt-4 w-full"
             disabled={result.approved}
@@ -248,6 +255,60 @@ function ResultsControl({ send }: { send: Send }) {
         <Empty text={t('common.waiting')} />
       )}
     </Section>
+  );
+}
+
+/**
+ * Протокол с возможностью переставить пилота до утверждения.
+ * Нужен как страховка: если движок ошибётся, ведущий поправит порядок руками,
+ * а не будет объяснять гостям, почему победил не тот.
+ */
+function ResultsReorder({ result, send }: { result: RaceResult; send: Send }) {
+  const t = useT();
+  const state = useApp((s) => s.state)!;
+
+  return (
+    <div className="space-y-1">
+      {result.manuallyEdited && (
+        <p className="mb-2 text-[11px] text-warn">{t('results.edited')}</p>
+      )}
+      {result.entries.map((entry, index) => {
+        const driver = state.drivers.find((d) => d.id === entry.driverId);
+        const team = state.teams.find((tm) => tm.id === entry.teamId);
+        return (
+          <div
+            key={entry.driverId}
+            className="card-2 flex items-center gap-2 px-2 py-1.5"
+            style={{ borderLeft: `3px solid ${team?.color ?? 'var(--color-line)'}` }}
+          >
+            <span className="num w-6 shrink-0 text-center text-sm font-bold">{entry.position}</span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs font-semibold">
+                {driver ? driverFullName(driver) : entry.driverId}
+              </div>
+              <div className="text-[10px] text-muted">
+                {entry.status === 'DNF' ? t('results.dnf') : `+${(entry.gapMs / 1000).toFixed(1)}`}
+                {entry.points > 0 && ` · ${entry.points}`}
+              </div>
+            </div>
+            <button
+              className="btn shrink-0 px-2 py-1 text-[11px]"
+              disabled={index === 0}
+              onClick={() => void send({ type: 'results.move', driverId: entry.driverId, delta: -1 })}
+            >
+              ↑
+            </button>
+            <button
+              className="btn shrink-0 px-2 py-1 text-[11px]"
+              disabled={index === result.entries.length - 1}
+              onClick={() => void send({ type: 'results.move', driverId: entry.driverId, delta: 1 })}
+            >
+              ↓
+            </button>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

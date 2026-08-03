@@ -12,7 +12,7 @@ import {
 import { store } from '../state/store.js';
 import { socketsOfPlayer } from '../socket.js';
 import { qteWindowMs } from './performance.js';
-import { performOvertake } from './race.js';
+import { overtakeChance, performOvertake } from './race.js';
 
 interface Pending {
   challenge: QteChallenge;
@@ -199,9 +199,15 @@ function applyOutcome(
       if (challenge.kind === 'OVERTAKE' && challenge.rivalDriverId) {
         car.battery = clamp(car.battery - 25, 0, 100);
         const rival = race.cars[challenge.rivalDriverId];
-        const success = outcome === 'PERFECT' || (outcome === 'GOOD' && accuracy > 0.5);
-        if (rival && success && rival.status === 'RUNNING' && car.status === 'RUNNING') {
-          performOvertake(race, car, rival);
+
+        // Качество нажатия задаёт шанс, а не исход: остальное решает темп машин.
+        const quality =
+          outcome === 'PERFECT' ? 1 : outcome === 'GOOD' ? clamp(accuracy, 0, 1) * 0.7 : 0;
+
+        if (rival && quality > 0 && rival.status === 'RUNNING' && car.status === 'RUNNING') {
+          if (Math.random() < overtakeChance(state, car, rival, quality)) {
+            performOvertake(race, car, rival);
+          }
         }
       }
 

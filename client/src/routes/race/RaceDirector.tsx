@@ -108,6 +108,7 @@ function DriverStrategy({ driverId }: { driverId: string }) {
 
   const needed = REQUIRED_STOPS[compound];
 
+  /** Внутри держим круги в порядке выбора, на сервер отправляем по возрастанию. */
   const commit = (nextCompound: Compound, nextStops: number[]) => {
     setCompound(nextCompound);
     setStops(nextStops);
@@ -115,16 +116,24 @@ function DriverStrategy({ driverId }: { driverId: string }) {
       type: 'strategy.set',
       driverId,
       compound: nextCompound,
-      stops: nextStops,
+      stops: [...nextStops].sort((a, b) => a - b),
     });
   };
 
   const toggleLap = (lap: number) => {
-    const next = stops.includes(lap)
-      ? stops.filter((l) => l !== lap)
-      : [...stops, lap].sort((a, b) => a - b);
-    // Держим не больше нужного числа остановок: лишнюю самую раннюю выбрасываем.
-    commit(compound, next.slice(-needed));
+    if (stops.includes(lap)) {
+      commit(compound, stops.filter((l) => l !== lap));
+      return;
+    }
+    /*
+     * Лишним считается самый давний выбор, а не самый ранний круг.
+     * Раньше список сортировался и обрезался с конца, поэтому клик по раннему
+     * кругу мгновенно отменялся сам собой — со стороны выглядело так,
+     * будто ранние круги вообще не нажимаются.
+     */
+    const next = [...stops, lap];
+    while (next.length > needed) next.shift();
+    commit(compound, next);
   };
 
   return (
@@ -237,45 +246,76 @@ function RaceLive() {
         </div>
       </div>
 
-      {/* Вызов в боксы вне плана — под дождь или на изношенной резине. */}
-      <Section title={t('race.pitNow')}>
-        <div className="space-y-2">
-          {myDrivers.map((driverId) => {
-            const driver = state.drivers.find((d) => d.id === driverId)!;
-            const car = cars.find((c) => c.driverId === driverId);
-            return (
-              <div key={driverId} className="card-2 px-3 py-2.5">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-sm font-semibold">{driver.lastName}</span>
-                  <span
-                    className="num text-xs font-bold"
-                    style={{ color: COMPOUND_COLOR[car?.compound ?? 'HARD'] }}
-                  >
-                    {COMPOUND_LETTER[car?.compound ?? 'HARD']} · {car?.tyreAge ?? 0}
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(['SOFT', 'HARD', 'WET'] as Compound[]).map((option) => (
-                    <button
-                      key={option}
-                      className="btn px-2 py-1.5 text-[11px]"
-                      disabled={race.status !== 'RUNNING' || car?.status !== 'RUNNING'}
-                      onClick={() =>
-                        void api.action({ type: 'pit.now', driverId, compound: option })
-                      }
-                    >
-                      {t(`race.compound.${option}`)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </Section>
+      <UnscheduledPit myDrivers={myDrivers} />
 
       <TimingTower highlight={myDrivers} />
     </div>
+  );
+}
+
+/**
+ * Внеплановый заезд в боксы.
+ *
+ * Кнопка живёт только тогда, когда для заезда есть законный повод: пошёл дождь
+ * или вывесили нейтрализацию. В сухую гонку под зелёными флагами вызывать пилота
+ * нельзя — иначе выбор кругов остановки на этапе стратегии не имел бы смысла.
+ * Состав шин не выбирается: дождь диктует дождевые, нейтрализация — мягкие.
+ */
+function UnscheduledPit({ myDrivers }: { myDrivers: string[] }) {
+  const t = useT();
+  const state = useApp((s) => s.state)!;
+  const cars = useRaceCars();
+  const tick = useApp((s) => s.tick);
+  const race = state.race!;
+
+  const raining = tick?.weather === 1;
+  const neutralised = (tick?.safetyCar ?? 0) > 0;
+  const allowed = race.status === 'RUNNING' && (raining || neutralised);
+
+  return (
+    <Section
+      title={t('race.pitNow')}
+      subtitle={
+        allowed
+          ? raining
+            ? t('race.pitReasonRain')
+            : t('race.pitReasonSc')
+          : t('race.pitLocked')
+      }
+    >
+      <div className="space-y-2">
+        {myDrivers.map((driverId) => {
+          const driver = state.drivers.find((d) => d.id === driverId)!;
+          const car = cars.find((c) => c.driverId === driverId);
+          const serverCar = race.cars[driverId];
+          const done = serverCar?.mandatoryStopsWaived;
+          // Под дождём на дождевой резине ехать в боксы уже незачем.
+          const pointless = raining && car?.compound === 'WET';
+
+          return (
+            <div key={driverId} className="card-2 px-3 py-2.5">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-sm font-semibold">{driver.lastName}</span>
+                <span
+                  className="num text-xs font-bold"
+                  style={{ color: COMPOUND_COLOR[car?.compound ?? 'HARD'] }}
+                >
+                  {COMPOUND_LETTER[car?.compound ?? 'HARD']} · {car?.tyreAge ?? 0}
+                </span>
+              </div>
+              <button
+                className="btn btn-accent w-full py-2 text-xs"
+                disabled={!allowed || car?.status !== 'RUNNING' || pointless}
+                onClick={() => void api.action({ type: 'pit.now', driverId })}
+              >
+                {raining ? t('race.compound.WET') : t('race.compound.SOFT')}
+              </button>
+              {done && <p className="mt-1.5 text-[10px] text-good">{t('race.stopsDone')}</p>}
+            </div>
+          );
+        })}
+      </div>
+    </Section>
   );
 }
 

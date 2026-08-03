@@ -159,6 +159,13 @@ export function createInitialState(): GameState {
   const drivers = makeDrivers();
   const players = makeSeats(teams, drivers);
 
+  // Бюджет по уровню команды: у лидера запас заметно больше, чем у новичка.
+  const baseMoney = DEFAULT_CONFIG.startTeamMoney;
+  for (const team of teams) {
+    const clout = Math.min(Math.max((team.baseCarLevel - 62) / 24, 0), 1);
+    team.money = Math.round(baseMoney * (0.65 + clout * 0.8));
+  }
+
   return {
     version: 2,
     createdAt: now,

@@ -8,6 +8,7 @@ import { createSeries } from '../series/index.js';
 import { openMarket } from '../market/index.js';
 import { closeMarket, seatHomelessPlayers } from '../market/actions.js';
 import { syncSeatFlags } from './init.js';
+import { runBotTeamPaddock, seedBotUpgrades } from '../sim/botTeams.js';
 
 /**
  * Подготовка мира к каждой фазе.
@@ -39,6 +40,10 @@ export function registerPhaseHooks(): void {
         // Кто-то мог войти по коду только что — пересобираем признаки и сажаем за руль.
         syncSeatFlags(state);
         seatHomelessPlayers(state);
+        // Соперники развиваются сами: к первой гонке расклад задаётся уровнем
+        // команды, дальше они привозят обновления от паддока к паддоку.
+        if (phase.season === 1 && phase.race === 1) seedBotUpgrades(state);
+        else runBotTeamPaddock(state);
         // Заявка в стороннюю серию открывается сразу — играть будем по отмашке ФИА.
         state.series = createSeries(state);
         break;

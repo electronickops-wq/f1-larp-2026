@@ -351,9 +351,137 @@ export function fabricateNews(state: GameState): NewsItem | null {
       headline: { ru: `${name} тайно оплатил лечение болельщику`, en: `${name} secretly paid for a fan's treatment` },
       body: { ru: 'История разошлась по соцсетям. Представители пилота ничего не подтверждают.', en: 'The story spread across social media. The driver’s representatives will not confirm it.' },
     },
+    {
+      category: 'TECH',
+      truthful: false,
+      tone: 'neutral',
+      teamId: team.id,
+      headline: { ru: `${team.name} привезёт новое днище уже к следующему этапу`, en: `${team.name} to bring a new floor as soon as the next round` },
+      body: { ru: 'В команде говорят о полутора десятых. В паддоке смеются и говорят о трёх сотых.', en: 'The team talks about a tenth and a half. The paddock laughs and says three hundredths.' },
+    },
+    {
+      category: 'SCANDAL',
+      truthful: false,
+      tone: 'negative',
+      driverId: driver.id,
+      headline: { ru: `${name} опоздал на командный брифинг во второй раз за месяц`, en: `${name} late for a team briefing for the second time this month` },
+      body: { ru: 'Руководство якобы выписало внутренний штраф. Официально всё отрицается.', en: 'Management reportedly issued an internal fine. Officially, everything is denied.' },
+    },
+    {
+      category: 'RUMOUR',
+      truthful: false,
+      tone: 'neutral',
+      driverId: driver.id,
+      headline: { ru: `Менеджер ${name} замечен у моторхоума ${otherTeam.name}`, en: `${name}'s manager spotted outside the ${otherTeam.name} motorhome` },
+      body: { ru: 'Пробыл там сорок минут. Совпадение, разумеется.', en: 'He stayed forty minutes. A coincidence, naturally.' },
+    },
+    {
+      category: 'TECH',
+      truthful: false,
+      tone: 'negative',
+      teamId: team.id,
+      headline: { ru: `У ${team.name} перегревается батарея на длинных прогонах`, en: `${team.name} battery overheating on long runs` },
+      body: { ru: 'Инженеры якобы вынуждены снижать режим на второй половине дистанции.', en: 'Engineers are reportedly forced to turn the power down in the second half of a stint.' },
+    },
+    {
+      category: 'PR',
+      truthful: false,
+      tone: 'positive',
+      driverId: driver.id,
+      headline: { ru: `${name} выкупил весь тираж детской книги о гонках`, en: `${name} buys out an entire print run of a children's racing book` },
+      body: { ru: 'Книги, по слухам, поехали в школы родного города пилота.', en: 'The books reportedly went to schools in the driver’s home town.' },
+    },
+    {
+      category: 'SCANDAL',
+      truthful: false,
+      tone: 'negative',
+      teamId: team.id,
+      headline: { ru: `Инженер ${team.name} унёс домой жёсткий диск`, en: `A ${team.name} engineer took a hard drive home` },
+      body: { ru: 'Команда называет это рутинной работой из дома. ФИА пока молчит.', en: 'The team calls it routine work from home. The FIA is not commenting yet.' },
+    },
+    {
+      category: 'RUMOUR',
+      truthful: false,
+      tone: 'neutral',
+      teamId: team.id,
+      headline: { ru: `${team.name} ищет титульного спонсора из криптоиндустрии`, en: `${team.name} hunting a crypto title sponsor` },
+      body: { ru: 'Сумма контракта якобы вдвое превышает текущую. Юристы против.', en: 'The deal is said to be double the current one. The lawyers are against it.' },
+    },
+    {
+      category: 'SCANDAL',
+      truthful: false,
+      tone: 'negative',
+      driverId: driver.id,
+      headline: { ru: `${name} и ${otherName} не поделили место на парковке`, en: `${name} and ${otherName} in a paddock parking row` },
+      body: { ru: 'Охрана развела обоих. Видео из паддока разошлось за час.', en: 'Security separated them. The paddock video spread within the hour.' },
+    },
+    {
+      category: 'TECH',
+      truthful: false,
+      tone: 'positive',
+      teamId: team.id,
+      headline: { ru: `${team.name} сократила пит-стоп до 1.9 секунды на тренировке`, en: `${team.name} hits a 1.9-second stop in practice` },
+      body: { ru: 'Механики отрабатывали по сто подходов в день. В гонке пока не показывали.', en: 'The crew ran a hundred reps a day. They have yet to show it in a race.' },
+    },
+    {
+      category: 'TRANSFER',
+      truthful: false,
+      tone: 'neutral',
+      driverId: driver.id,
+      headline: { ru: `${name} отказался продлевать контракт до конца сезона`, en: `${name} refuses to extend before the season ends` },
+      body: { ru: 'Стороны разошлись в цифрах. Переговоры возобновятся в межсезонье.', en: 'The two sides differ on the numbers. Talks resume in the off-season.' },
+    },
+    {
+      category: 'RUMOUR',
+      truthful: false,
+      tone: 'negative',
+      driverId: driver.id,
+      headline: { ru: `${name} тренируется на симуляторе по девять часов — врачи против`, en: `${name} doing nine-hour sim sessions — doctors object` },
+      body: { ru: 'В окружении пилота говорят о подготовке. Врачи команды говорят об истощении.', en: 'The driver’s camp calls it preparation. The team doctors call it exhaustion.' },
+    },
+    {
+      category: 'TECH',
+      truthful: false,
+      tone: 'neutral',
+      teamId: team.id,
+      headline: { ru: `${team.name} тестирует новую геометрию подвески втайне от партнёров`, en: `${team.name} quietly testing new suspension geometry` },
+      body: { ru: 'Партнёры узнали из фотографий в паддоке. Разговор был неприятный.', en: 'Partners found out from paddock photographs. The conversation was unpleasant.' },
+    },
+    {
+      category: 'PR',
+      truthful: false,
+      tone: 'neutral',
+      driverId: driver.id,
+      headline: { ru: `${name} завёл вторую собаку и назвал её в честь трассы`, en: `${name} gets a second dog, names it after a circuit` },
+      body: { ru: 'Подписчики спорят, в честь какой именно. Пилот отмалчивается.', en: 'Followers argue about which one. The driver is not saying.' },
+    },
+    {
+      category: 'SCANDAL',
+      truthful: false,
+      tone: 'negative',
+      teamId: team.id,
+      headline: { ru: `${team.name} обвинили в переработках механиков`, en: `${team.name} accused of overworking its mechanics` },
+      body: { ru: 'Профсоюз просит объяснений. Команда ссылается на плотный календарь.', en: 'The union wants answers. The team points to a congested calendar.' },
+    },
+    {
+      category: 'RUMOUR',
+      truthful: false,
+      tone: 'neutral',
+      teamId: team.id,
+      headline: { ru: `${team.name} и ${otherTeam.name} обсуждают обмен моторами на 2027`, en: `${team.name} and ${otherTeam.name} discuss a 2027 engine swap` },
+      body: { ru: 'Переговоры на ранней стадии. Обе команды всё отрицают, но не слишком уверенно.', en: 'Talks are early. Both teams deny it, though not very convincingly.' },
+    },
   ];
 
-  return addNews(state, pick(stories));
+  /**
+   * Не повторяем сюжет, который недавно уже был на экране.
+   * Раньше выбор был чисто случайным из восьми историй, и одна и та же
+   * новость про оплаченное лечение мозолила глаза весь вечер.
+   */
+  const recent = new Set(state.news.slice(0, 12).map((n) => n.headline.ru));
+  const fresh = stories.filter((s) => !recent.has(s.headline.ru));
+
+  return addNews(state, pick(fresh.length ? fresh : stories));
 }
 
 /** Бросок на «а не приврать ли» — вызывается после реальных событий. */

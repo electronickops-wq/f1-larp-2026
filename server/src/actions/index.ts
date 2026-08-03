@@ -84,7 +84,7 @@ export function handlePlayerAction(player: Player, action: PlayerAction): Ack {
       if (player.role !== 'director' || !player.teamId) {
         return { ok: false, errorKey: 'err.forbidden' };
       }
-      return pitNow(player.teamId, action.driverId, action.compound);
+      return pitNow(player.teamId, action.driverId);
 
     /* --------------------------- Пилот -------------------------- */
     case 'pr.driver':
@@ -164,18 +164,23 @@ function upgradeCar(state: GameState, team: Team, branch: UpgradeBranch): Ack {
   };
 }
 
+/** Потолок рейтинга ИИ-пилота: выше не растёт, и деньги на это больше не принимаются. */
+const BOT_RATING_CAP = 99;
+
 function upgradeBot(state: GameState, team: Team, driverId: string): Ack {
   if (!inPaddock(state)) return { ok: false, errorKey: 'err.notYourPhase' };
   const driver = state.drivers.find((d) => d.id === driverId);
   if (!driver || driver.teamId !== team.id) return { ok: false, errorKey: 'err.badTarget' };
   if (driver.isPlayer) return { ok: false, errorKey: 'err.badTarget' };
+  // Потолок достигнут — дальше деньги уходили бы впустую.
+  if (driver.rating >= BOT_RATING_CAP) return { ok: false, errorKey: 'err.limitReached' };
   const cost = state.config.botUpgradeCost;
   if (team.money < cost) return { ok: false, errorKey: 'err.noMoney' };
 
   team.money -= cost;
   const success = Math.random() < state.config.botUpgradeChance;
   if (success) {
-    driver.rating = clamp(driver.rating + state.config.botUpgradeGain, 0, 99);
+    driver.rating = clamp(driver.rating + state.config.botUpgradeGain, 0, BOT_RATING_CAP);
     return {
       ok: true,
       messageKey: 'action.botUpgrade.success',

@@ -105,7 +105,11 @@ export type PlayerAction =
   | { type: 'strategy.set'; driverId: string; compound: Compound; stops: number[] }
   | { type: 'strategy.ready' }
   /** Внеплановый вызов в боксы прямо во время гонки — например, под дождь. */
-  | { type: 'pit.now'; driverId: string; compound: Compound }
+  /**
+   * Внеплановый заезд. Состав шин не выбирается: под дождём это дождевые,
+   * под нейтрализацией — мягкие. В сухую гонку без жёлтых флагов вызов запрещён.
+   */
+  | { type: 'pit.now'; driverId: string }
   /* Пилот */
   | { type: 'pr.driver' }
   | { type: 'property.buy'; offerId: string }
@@ -152,6 +156,8 @@ export type AdminCommand =
   | { type: 'market.open'; open: boolean }
   | { type: 'debug.patchTeam'; teamId: string; patch: Record<string, unknown> }
   | { type: 'debug.patchDriver'; driverId: string; patch: Record<string, unknown> }
+  /** Подвинуть пилота в протоколе до утверждения: страховка на случай сбоя. */
+  | { type: 'results.move'; driverId: string; delta: number }
   /** Освободить место: им снова управляет ИИ. */
   | { type: 'seat.release'; playerId: string }
   /** Занять место вручную, не дожидаясь входа по коду. */

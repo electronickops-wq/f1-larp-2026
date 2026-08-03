@@ -84,6 +84,8 @@ export const DEFAULT_CONFIG: BalanceConfig = {
   totalLaps: 10,
   pitStopBaseMs: 2_600,
   pitStopPenaltyMaxMs: 6_000,
+  /** Проезд по пит-лейну на ограниченной скорости, мс. */
+  pitLaneTransitMs: 7_000,
   jumpStartPenaltyMs: 1_500,
   /** Множитель темпа мягких шин на свежем комплекте. */
   softPaceBonus: 1.035,

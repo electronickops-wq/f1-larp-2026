@@ -252,6 +252,11 @@ export interface RaceResult {
   entries: ResultEntry[];
   /** Пока ФИА не утвердил — очки не начислены. */
   approved: boolean;
+  /**
+   * ФИА переставил пилотов руками. Пересбор протокола такой результат не трогает,
+   * иначе правка потерялась бы при следующем заходе в фазу итогов.
+   */
+  manuallyEdited?: boolean;
   finishedAt: number;
 }
 
@@ -371,9 +376,18 @@ export interface CarState {
   stopsMade: number;
   /** Запланированные директором круги остановок. */
   plannedStops: number[];
+  /**
+   * Обязательная программа остановок закрыта досрочно: пилот уже заезжал
+   * под дождь или под нейтрализацию. До финиша боксы ему больше не нужны.
+   */
+  mandatoryStopsWaived: boolean;
   status: CarStatus;
   /** Остаток времени в боксах, мс. */
   pitTimeLeft: number;
+  /** Прогресс по пит-лейну 0..1 — по нему машина едет медленно, а не стоит. */
+  pitLaneProgress: number;
+  /** Полная длительность визита в боксы, мс — база для pitLaneProgress. */
+  pitLaneTotalMs: number;
   /** Батарея 0..100 — тема гибридов 2026. */
   battery: number;
   /** Множитель темпа от качества игры/формы, ~0.85..1.15. */
@@ -632,6 +646,7 @@ export interface BalanceConfig {
   totalLaps: number;
   pitStopBaseMs: number;
   pitStopPenaltyMaxMs: number;
+  pitLaneTransitMs: number;
   jumpStartPenaltyMs: number;
   softPaceBonus: number;
   softDegPerLap: number;

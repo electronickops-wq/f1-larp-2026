@@ -49,6 +49,7 @@ export function RaceDriver() {
 
   return (
     <div className="space-y-3 px-3 pb-40 pt-3">
+      <RaceConditions />
       <div className="card overflow-hidden">
         <div className="h-1.5" style={{ background: team?.color }} />
         <div className="grid grid-cols-3 divide-x divide-line">
@@ -102,6 +103,45 @@ export function RaceDriver() {
 
       <MiniTower />
       <QteOverlay />
+    </div>
+  );
+}
+
+/**
+ * Полоса условий на трассе.
+ *
+ * Пилот смотрит в телефон урывками, поэтому дождь и жёлтые флаги должны быть
+ * видны постоянно, а не только всплывающим уведомлением, которое легко пропустить.
+ */
+function RaceConditions() {
+  const t = useT();
+  const tick = useApp((s) => s.tick);
+  if (!tick) return null;
+
+  const raining = tick.weather === 1;
+  const sc = tick.safetyCar;
+  if (!raining && sc === 0) return null;
+
+  return (
+    <div className="flex gap-2">
+      {sc > 0 && (
+        <motion.div
+          animate={{ opacity: [1, 0.55, 1] }}
+          transition={{ duration: 1.4, repeat: Infinity }}
+          className="flex-1 rounded-lg px-3 py-2 text-center text-sm font-extrabold uppercase tracking-widest text-black"
+          style={{ background: '#ffd21e' }}
+        >
+          {sc === 2 ? t('race.notify.sc') : t('race.notify.vsc')}
+        </motion.div>
+      )}
+      {raining && (
+        <div
+          className="flex-1 rounded-lg px-3 py-2 text-center text-sm font-extrabold uppercase tracking-widest text-white"
+          style={{ background: '#2f9bff' }}
+        >
+          {t('race.notify.rainStart')}
+        </div>
+      )}
     </div>
   );
 }

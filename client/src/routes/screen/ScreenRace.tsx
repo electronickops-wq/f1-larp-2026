@@ -27,7 +27,12 @@ export function ScreenRace() {
             {t('race.lapOf', { lap, total: race.totalLaps })}
           </span>
         </div>
-        <div className="min-h-0 flex-1 overflow-hidden">
+        {/*
+          Строки делят высоту поровну, поэтому весь пелотон помещается целиком.
+          Раньше они были фиксированной высоты и хвост таблицы просто обрезался —
+          на проекторе было видно пятнадцать пилотов из двадцати двух.
+        */}
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {cars.map((car) => {
             const driver = state.drivers.find((d) => d.id === car.driverId);
             const team = state.teams.find((x) => x.id === car.teamId);
@@ -38,7 +43,7 @@ export function ScreenRace() {
                 key={car.driverId}
                 layout
                 transition={{ type: 'spring', stiffness: 500, damping: 38 }}
-                className={`flex items-center gap-2.5 border-b border-line/40 px-3 py-[7px] last:border-0 ${
+                className={`flex min-h-0 flex-1 items-center gap-2.5 border-b border-line/40 px-3 last:border-0 ${
                   retired ? 'opacity-35' : ''
                 }`}
               >

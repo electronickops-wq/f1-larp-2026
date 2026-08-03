@@ -25,7 +25,7 @@ import {
   setWeather,
   startLights,
 } from '../sim/race.js';
-import { approveResult, stageResult } from '../sim/results.js';
+import { approveResult, moveResultEntry, stageResult } from '../sim/results.js';
 import { finishSeries, nextSeriesRound, startSeries } from '../series/index.js';
 
 /** Поля, которые дебаг-меню разрешено править напрямую. */
@@ -312,6 +312,8 @@ export async function handleAdminCommand(command: AdminCommand): Promise<Ack> {
       const ack = approveResult();
       return ack.ok ? { ok: true, messageKey: 'common.saved' } : ack;
     }
+    case 'results.move':
+      return moveResultEntry(command.driverId, command.delta);
 
     /* ---------------------- Сторонние серии --------------------- */
     case 'series.start':

@@ -5,6 +5,7 @@ import {
   getTrack,
   makeId,
   pointsForPosition,
+  type Ack,
   type GameState,
   type RaceResult,
   type ResultEntry,
@@ -21,12 +22,32 @@ export function buildResult(state: GameState): RaceResult | null {
   if (!race) return null;
 
   const cars = Object.values(race.cars);
+
+  /**
+   * Порядок должен быть один и тот же при каждом пересчёте.
+   *
+   * Раньше все со статусом FINISHED сортировались по finishedAtMs, но у машин,
+   * классифицированных принудительно, это время почти совпадает: raceTimeMs
+   * тикает одинаково у всех, независимо от пройденной дистанции. Из-за этого
+   * протокол пересобирался в новом порядке и результаты «прыгали».
+   *
+   * Теперь настоящие финишёры — те, кто реально проехал дистанцию, — идут по
+   * времени, остальные по дистанции, а стартовая позиция служит устойчивым
+   * разрешением ничьих.
+   */
+  const wentTheDistance = (c: (typeof cars)[number]) =>
+    c.status === 'FINISHED' && c.lap >= race.totalLaps;
+
   const finished = cars
-    .filter((c) => c.status === 'FINISHED')
-    .sort((a, b) => (a.finishedAtMs ?? 0) - (b.finishedAtMs ?? 0));
+    .filter(wentTheDistance)
+    .sort(
+      (a, b) =>
+        (a.finishedAtMs ?? 0) - (b.finishedAtMs ?? 0) || a.gridPosition - b.gridPosition,
+    );
+
   const retired = cars
-    .filter((c) => c.status !== 'FINISHED')
-    .sort((a, b) => b.distance - a.distance);
+    .filter((c) => !wentTheDistance(c))
+    .sort((a, b) => b.distance - a.distance || a.gridPosition - b.gridPosition);
 
   const rawOrder = [...finished, ...retired];
 
@@ -94,11 +115,68 @@ export function stageResultInto(state: GameState): void {
     (r) => r.season === result.season && r.race === result.race,
   );
   if (existing >= 0) {
-    if (state.results[existing]!.approved) return;
+    const current = state.results[existing]!;
+    // Утверждённый протокол неприкосновенен, поправленный руками — тоже.
+    if (current.approved || current.manuallyEdited) return;
     state.results[existing] = result;
   } else {
     state.results.push(result);
   }
+}
+
+/**
+ * Ручная перестановка пилота в протоколе.
+ *
+ * Страховка для ведущего: если движок всё-таки соврал, порядок можно поправить
+ * до утверждения, не лазая в дебаг. Очки и разрывы пересчитываются под новый порядок.
+ */
+export function moveResultEntry(driverId: string, delta: number): Ack {
+  let result: Ack = { ok: false, errorKey: 'err.notFound' };
+
+  store.mutate((state) => {
+    const race = state.race;
+    const protocol = state.results.find(
+      (r) => r.season === (race?.season ?? 0) && r.race === (race?.race ?? 0),
+    );
+    if (!protocol) return;
+    if (protocol.approved) {
+      result = { ok: false, errorKey: 'err.unavailable' };
+      return;
+    }
+
+    const from = protocol.entries.findIndex((e) => e.driverId === driverId);
+    if (from < 0) return;
+    const to = clamp(from + delta, 0, protocol.entries.length - 1);
+    if (to === from) {
+      result = { ok: true, messageKey: 'common.saved' };
+      return;
+    }
+
+    const [moved] = protocol.entries.splice(from, 1);
+    protocol.entries.splice(to, 0, moved!);
+    protocol.manuallyEdited = true;
+
+    renumber(state, protocol);
+    result = { ok: true, messageKey: 'common.saved' };
+  });
+
+  return result;
+}
+
+/** Пересчёт позиций, очков и разрывов после перестановки. */
+function renumber(state: GameState, protocol: RaceResult): void {
+  const leaderGap = protocol.entries[0]?.gapMs ?? 0;
+
+  protocol.entries.forEach((entry, index) => {
+    entry.position = index + 1;
+    entry.points =
+      entry.status === 'FINISHED'
+        ? pointsForPosition(entry.position) +
+          (entry.fastestLap && entry.position <= 10 ? FASTEST_LAP_POINT : 0)
+        : 0;
+    // Разрыв считаем от нового лидера, чтобы таблица не противоречила сама себе.
+    entry.gapMs = entry.status === 'FINISHED' ? Math.max(0, entry.gapMs - leaderGap) : 0;
+  });
 }
 
 export function stageResult(): void {
