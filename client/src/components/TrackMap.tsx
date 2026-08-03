@@ -18,19 +18,30 @@ export function TrackMap({
 }) {
   const track = getTrack(trackId);
   const pathRef = useRef<SVGPathElement | null>(null);
+  const pitRef = useRef<SVGPathElement | null>(null);
   const [length, setLength] = useState(0);
+  const [pitLength, setPitLength] = useState(0);
   const state = useApp((s) => s.state);
   const cars = useRaceCars();
 
   useEffect(() => {
     if (pathRef.current) setLength(pathRef.current.getTotalLength());
-  }, [track.path]);
+    if (pitRef.current) setPitLength(pitRef.current.getTotalLength());
+  }, [track.path, track.pitPath]);
 
   const pointAt = (progress: number): { x: number; y: number } => {
     const path = pathRef.current;
     if (!path || !length) return { x: 0, y: 0 };
     const p = ((progress % 1) + 1) % 1;
     const point = path.getPointAtLength(p * length);
+    return { x: point.x, y: point.y };
+  };
+
+  /** Позиция на пит-лейне: 0 — вход, 1 — выезд на трассу. */
+  const pitPointAt = (progress: number): { x: number; y: number } => {
+    const path = pitRef.current;
+    if (!path || !pitLength) return { x: 0, y: 0 };
+    const point = path.getPointAtLength(Math.min(1, Math.max(0, progress)) * pitLength);
     return { x: point.x, y: point.y };
   };
 
@@ -77,6 +88,25 @@ export function TrackMap({
         strokeDasharray="10 16"
       />
 
+      {/* Пит-лейн: отдельная нитка вдоль стартовой прямой */}
+      <path
+        d={track.pitPath}
+        fill="none"
+        stroke="#151824"
+        strokeWidth={compact ? 13 : 17}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+      <path
+        ref={pitRef}
+        d={track.pitPath}
+        fill="none"
+        stroke="#232838"
+        strokeWidth={compact ? 9 : 12}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+
       {/* Линия старт-финиша */}
       {length > 0 &&
         (() => {
@@ -101,14 +131,15 @@ export function TrackMap({
           .map((car) => {
             const team = state?.teams.find((x) => x.id === car.teamId);
             const driver = state?.drivers.find((d) => d.id === car.driverId);
-            const point = pointAt(car.progress);
             const highlighted = car.driverId === highlightDriverId;
             const inPit = car.status === 'PIT_LANE';
+            // В боксах машина едет по своей нитке, а не стоит точкой на трассе.
+            const point = inPit ? pitPointAt(car.pitProgress) : pointAt(car.progress);
             return (
               <g
                 key={car.driverId}
                 transform={`translate(${point.x} ${point.y})`}
-                opacity={inPit ? 0.4 : 1}
+                opacity={inPit ? 0.65 : 1}
                 style={{ transition: 'opacity 200ms' }}
               >
                 <circle

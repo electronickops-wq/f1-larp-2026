@@ -69,6 +69,7 @@ function makeDrivers(): Driver[] {
     careerEnded: false,
     isFreeAgent: seed.teamId === null,
     salaryExpectation: seed.salaryPerRace,
+    signedThisOffseason: false,
     prAttempts: 0,
     seriesEntered: false,
     betsPlacedThisPaddock: 0,

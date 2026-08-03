@@ -74,6 +74,7 @@ function packCar(car: CarState, index: number): TickCar {
     car.gapAheadMs,
     car.gapLeaderMs,
     car.tyreAge,
+    Math.round(car.pitLaneProgress * 1_000) / 1_000,
   ];
 }
 

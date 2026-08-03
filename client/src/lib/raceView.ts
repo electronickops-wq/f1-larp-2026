@@ -14,6 +14,8 @@ export interface ViewCar {
   gapAheadMs: number;
   gapLeaderMs: number;
   tyreAge: number;
+  /** Прогресс по пит-лейну 0..1. */
+  pitProgress: number;
 }
 
 const STATUS: CarStatus[] = ['GRID', 'RUNNING', 'PIT_LANE', 'DNF', 'FINISHED'];
@@ -28,7 +30,7 @@ export function useRaceCars(): ViewCar[] {
     if (!init || !tick) return [];
     const cars: ViewCar[] = [];
     for (const row of tick.cars) {
-      const [idx, lap, progress, position, status, compound, battery, gapAhead, gapLeader, tyreAge] =
+      const [idx, lap, progress, position, status, compound, battery, gapAhead, gapLeader, tyreAge, pitProgress] =
         row;
       const driverId = init.driverIds[idx];
       if (!driverId) continue;
@@ -44,6 +46,7 @@ export function useRaceCars(): ViewCar[] {
         gapAheadMs: gapAhead,
         gapLeaderMs: gapLeader,
         tyreAge,
+        pitProgress,
       });
     }
     return cars.sort((a, b) => a.position - b.position);

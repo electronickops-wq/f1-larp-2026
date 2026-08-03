@@ -82,6 +82,19 @@ async function main(): Promise<void> {
   });
 }
 
+/*
+ * Игра идёт вживую, и падение процесса посреди гонки стоит дороже любой ошибки.
+ * Одиночное исключение в обработчике сокета или в тике симуляции не должно
+ * ронять сервер: логируем и работаем дальше, состояние всё равно на диске.
+ */
+process.on('uncaughtException', (err) => {
+  console.error('[fatal] необработанное исключение:', err);
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[fatal] необработанный отказ промиса:', reason);
+});
+
 main().catch((err) => {
   console.error('Не удалось запустить сервер:', err);
   process.exit(1);

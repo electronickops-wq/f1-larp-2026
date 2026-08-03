@@ -19,7 +19,7 @@ import { handleAdminCommand } from './admin/commands.js';
 import { submitQualiAttempt } from './sim/quali.js';
 import { applyPitResult, registerStartReaction } from './sim/race.js';
 import { submitQteResult } from './sim/qte.js';
-import { submitReaction, submitRisk } from './series/index.js';
+import { submitSeriesLap } from './series/index.js';
 import { sendRaceInitTo } from './sim/broadcast.js';
 
 /** Код, по которому подключается ноутбук с проектором. */
@@ -297,26 +297,14 @@ export function setupSocket(io: TypedServer): void {
     );
 
     /* ---------------------- Сторонние серии -------------------- */
-    socket.on('series:risk', ({ risk }: { risk: [number, number, number] }, ack: AckFn) => {
+    socket.on('series:lap', ({ sectors }: { sectors: number[] }, ack: AckFn) => {
       const player = playerOf(socket);
-      if (!player?.driverId) {
+      if (!player) {
         ack({ ok: false, errorKey: 'err.forbidden' });
         return;
       }
-      ack(submitRisk(player.driverId, risk));
+      ack(submitSeriesLap(player, sectors));
     });
-
-    socket.on(
-      'series:react',
-      ({ round, reactionMs }: { round: number; reactionMs: number }, ack: AckFn) => {
-        const player = playerOf(socket);
-        if (!player?.driverId) {
-          ack({ ok: false, errorKey: 'err.forbidden' });
-          return;
-        }
-        ack(submitReaction(player.driverId, round, reactionMs));
-      },
-    );
 
     socket.on('disconnect', () => {
       const session = sessions.get(socket.id);

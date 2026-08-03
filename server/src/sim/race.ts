@@ -308,6 +308,16 @@ export function stopLoop(): void {
 }
 
 function step(): void {
+  try {
+    stepInner();
+  } catch (err) {
+    // Один сбойный тик не должен обрывать гонку: 20 раз в секунду
+    // движок переживёт единичную ошибку и поедет дальше.
+    console.error('[race] сбой в тике симуляции:', err);
+  }
+}
+
+function stepInner(): void {
   let finished = false;
 
   store.mutate(

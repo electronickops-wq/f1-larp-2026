@@ -337,13 +337,6 @@ function SeriesControl({ send }: { send: Send }) {
         </button>
         <button
           className="btn text-xs"
-          disabled={series.status === 'OPEN' || series.status === 'FINISHED'}
-          onClick={() => void send({ type: 'series.nextRound' })}
-        >
-          {t('admin.series.next')}
-        </button>
-        <button
-          className="btn text-xs"
           disabled={series.status === 'FINISHED'}
           onClick={() => void send({ type: 'series.finish' })}
         >

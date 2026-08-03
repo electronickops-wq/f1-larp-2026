@@ -12,6 +12,9 @@ import { useT } from '../../lib/i18n.js';
 import { api } from '../../lib/socket.js';
 import { Section, StatStrip, Empty } from '../../components/ui.js';
 
+/** Потолок рейтинга ИИ-пилота — совпадает с серверным. */
+const BOT_RATING_CAP = 99;
+
 export function DirectorPaddock() {
   const t = useT();
   const state = useApp((s) => s.state);
@@ -32,6 +35,10 @@ export function DirectorPaddock() {
   const drivers = state.drivers.filter((d) => d.teamId === team.id);
   const botDrivers = drivers.filter((d) => !d.isPlayer);
   const reputationSum = team.reputation + drivers.reduce((s, d) => s + d.reputation, 0);
+
+  // Фонд оплаты труда за гонку — директор должен видеть, во что обходится состав.
+  const payroll = drivers.reduce((sum, d) => sum + d.contract.salaryPerRace, 0);
+  const payrollHint = `${formatMoney(payroll)} ${t('common.perRace')}`;
   const sponsorChance = Math.round(
     Math.min(
       95,
@@ -86,20 +93,47 @@ export function DirectorPaddock() {
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-semibold">{driverFullName(d)}</div>
                   <div className="text-[11px] text-muted">
-                    {t('common.rating')} {d.rating}
+                    {t('common.rating')} {d.rating} · {formatMoney(d.contract.salaryPerRace)}{' '}
+                    {t('common.perRace')}
                   </div>
                 </div>
                 <button
                   className="btn btn-accent px-3 py-2 text-xs"
-                  disabled={team.money < state.config.botUpgradeCost}
+                  disabled={
+                    team.money < state.config.botUpgradeCost || d.rating >= BOT_RATING_CAP
+                  }
                   onClick={() => run(() => api.action({ type: 'upgrade.bot', driverId: d.id }))}
                 >
-                  {formatMoney(state.config.botUpgradeCost)}
+                  {d.rating >= BOT_RATING_CAP
+                    ? t('upgrade.maxed')
+                    : formatMoney(state.config.botUpgradeCost)}
                 </button>
               </div>
             ))}
           </div>
         )}
+      </Section>
+
+      {/* --- Контракты состава: зарплаты видит и директор, и пилот --- */}
+      <Section title={t('paddock.director.payroll')} subtitle={payrollHint}>
+        <div className="space-y-2">
+          {drivers.map((d) => (
+            <div key={d.id} className="card-2 flex items-center gap-3 px-3 py-2.5">
+              <span className="num w-7 text-center text-sm font-black" style={{ color: team.color }}>
+                {d.number}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-semibold">{driverFullName(d)}</div>
+                <div className="text-[11px] text-muted">
+                  {t('market.contractLeft', { n: d.contract.racesLeft })}
+                </div>
+              </div>
+              <span className="num shrink-0 text-sm font-bold">
+                {formatMoney(d.contract.salaryPerRace)}
+              </span>
+            </div>
+          ))}
+        </div>
       </Section>
 
       {/* --- Спонсоры --- */}

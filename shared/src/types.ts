@@ -188,6 +188,12 @@ export interface Driver {
   isFreeAgent: boolean;
   /** Ожидаемая зарплата для переговоров (боты). */
   salaryExpectation: number;
+  /**
+   * Игрок уже подписал контракт в этом межсезонье.
+   * Одно окно — одна подпись: иначе можно было бы перебирать команды,
+   * пока какая-нибудь не согласится, и рынок терял бы всякий вес.
+   */
+  signedThisOffseason: boolean;
   /** Счётчики действий в текущем паддоке. */
   prAttempts: number;
   seriesEntered: boolean;
@@ -533,25 +539,26 @@ export type SeriesId = 'LE_MANS' | 'NURBURGRING' | 'INDY_500';
 
 export interface SeriesEntrant {
   driverId: string;
-  /** Распределение 10 очков риска по 3 стинтам. */
-  risk: [number, number, number];
+  /** Точность по трём секторам, как в квалификации. */
+  sectorScores: number[];
+  /** Круг сдан — попытка засчитана. */
   submitted: boolean;
-  /** Очки по раундам. */
-  roundScores: number[];
+  /** Сумма точностей с поправкой на мастерство. */
   total: number;
-  crashed: boolean;
-  crashRound: number | null;
 }
 
+/**
+ * Сторонняя серия.
+ *
+ * Механика намеренно та же, что в квалификации: три сектора на бегущей полосе,
+ * решает близость к центру зоны. Прежняя схема со скрытой ставкой риска и
+ * раундами реакции была отдельной игрой внутри игры, которую приходилось
+ * объяснять заново посреди паддока.
+ */
 export interface SeriesState {
   id: SeriesId;
-  status: 'OPEN' | 'RISK_PHASE' | 'ROUND' | 'FINISHED';
+  status: 'OPEN' | 'RUNNING' | 'FINISHED';
   entrants: Record<string, SeriesEntrant>;
-  /** Текущий раунд 0..2. */
-  round: number;
-  /** Серверное время вспышки текущего раунда. */
-  flashAt: number | null;
-  riskDeadline: number | null;
   standings: { driverId: string; total: number; position: number }[];
   season: number;
   race: number;
@@ -692,6 +699,11 @@ export interface TrackDef {
   country: string;
   /** SVG-путь контура трассы в системе координат 0..1000 × 0..600. */
   path: string;
+  /**
+   * Нитка пит-лейна: отходит от трассы перед стартовой линией, идёт вдоль неё
+   * и возвращается после. По ней машина ползёт, а не исчезает с карты.
+   */
+  pitPath: string;
   /** Длина круга в метрах (для антуража). */
   lengthKm: number;
   /** Насколько трасса «обгонная»: 0..1, влияет на частоту QTE обгона. */

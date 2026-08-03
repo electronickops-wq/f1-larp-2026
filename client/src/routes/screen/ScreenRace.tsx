@@ -21,11 +21,20 @@ export function ScreenRace() {
     <div className="flex min-h-0 flex-1 gap-6">
       {/* --- Тайминговая башня --- */}
       <div className="flex w-[430px] shrink-0 flex-col overflow-hidden rounded-xl border border-line bg-surface/70">
-        <div className="flex items-baseline justify-between border-b border-line px-4 py-2">
-          <span className="display text-sm tracking-[0.16em] text-muted">{t('phase.race')}</span>
-          <span className="num text-lg font-bold">
-            {t('race.lapOf', { lap, total: race.totalLaps })}
+        {/* Шапка башни: красная полоса и счётчик кругов — как в настоящей графике */}
+        <div
+          className="flex items-center justify-between px-4 py-2"
+          style={{ background: 'linear-gradient(90deg, #e10600, rgba(225,6,0,0.15))' }}
+        >
+          <span className="display text-sm tracking-[0.2em] text-white">{t('phase.race')}</span>
+          <span className="num text-xl font-black text-white">
+            {lap}
+            <span className="text-sm opacity-70">/{race.totalLaps}</span>
           </span>
+        </div>
+        <div className="flex items-center justify-between border-b border-line px-4 py-1">
+          <span className="text-[11px] uppercase tracking-widest text-muted">{track.name}</span>
+          <ProgressPips lap={lap} total={race.totalLaps} />
         </div>
         {/*
           Строки делят высоту поровну, поэтому весь пелотон помещается целиком.
@@ -37,43 +46,82 @@ export function ScreenRace() {
             const driver = state.drivers.find((d) => d.id === car.driverId);
             const team = state.teams.find((x) => x.id === car.teamId);
             if (!driver) return null;
+
             const retired = car.status === 'DNF';
+            const inPit = car.status === 'PIT_LANE';
+            // Отыгранные позиции считаем от стартовой решётки — фирменный элемент трансляции.
+            const grid = race.cars[car.driverId]?.gridPosition ?? car.position;
+            const delta = grid - car.position;
+            const isFastest = meta.fastestLap?.driverId === car.driverId;
+            // Меньше секунды до впереди идущего — это уже борьба, подсвечиваем.
+            const battling =
+              !retired && car.position > 1 && car.gapAheadMs > 0 && car.gapAheadMs < 1000;
+
             return (
               <motion.div
                 key={car.driverId}
                 layout
                 transition={{ type: 'spring', stiffness: 500, damping: 38 }}
-                className={`flex min-h-0 flex-1 items-center gap-2.5 border-b border-line/40 px-3 last:border-0 ${
-                  retired ? 'opacity-35' : ''
+                className={`flex min-h-0 flex-1 items-center gap-2 border-b border-line/40 px-3 last:border-0 ${
+                  retired ? 'opacity-30' : ''
                 }`}
+                style={{
+                  background: battling
+                    ? 'linear-gradient(90deg, rgba(225,6,0,0.18), transparent 60%)'
+                    : undefined,
+                }}
               >
                 <span className="num w-6 text-right text-base font-bold text-muted">
                   {car.position}
                 </span>
+
                 <span
-                  className="h-5 w-1.5 rounded"
+                  className="num w-6 text-center text-[11px] font-black"
+                  style={{
+                    color: delta > 0 ? '#24d07a' : delta < 0 ? '#ff4d4d' : 'transparent',
+                  }}
+                >
+                  {delta > 0 ? `▲${delta}` : delta < 0 ? `▼${-delta}` : '·'}
+                </span>
+
+                <span
+                  className="h-6 w-1.5 shrink-0 rounded"
                   style={{ background: team?.color ?? 'var(--color-line)' }}
                 />
-                <span className="num w-7 text-center text-sm font-black text-muted">
+                <span className="num w-7 shrink-0 text-center text-sm font-black text-muted">
                   {driver.number}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-base font-bold uppercase tracking-tight">
+                <span
+                  className="min-w-0 flex-1 truncate text-base font-bold uppercase tracking-tight"
+                  style={{ color: isFastest ? '#c084fc' : undefined }}
+                >
                   {driver.lastName}
                 </span>
-                {car.status === 'PIT_LANE' && (
-                  <span className="rounded bg-warn/25 px-1.5 text-[10px] font-black text-warn">
+
+                {!retired && (
+                  <span className="h-1 w-9 shrink-0 overflow-hidden rounded-full bg-line">
+                    <span
+                      className="block h-full rounded-full"
+                      style={{ width: `${car.battery}%`, background: '#00e0ff' }}
+                    />
+                  </span>
+                )}
+
+                {inPit && (
+                  <span className="shrink-0 rounded bg-warn px-1.5 text-[10px] font-black text-black">
                     PIT
                   </span>
                 )}
+
                 <span
-                  className="num text-xs font-black"
+                  className="num shrink-0 text-xs font-black"
                   style={{ color: COMPOUND_COLOR[car.compound] }}
-                  title={`${car.tyreAge}`}
                 >
                   {COMPOUND_LETTER[car.compound]}
                   <span className="ml-0.5 text-[10px] text-muted">{car.tyreAge}</span>
                 </span>
-                <span className="num w-[74px] text-right text-sm">
+
+                <span className="num w-[74px] shrink-0 text-right text-sm">
                   {retired
                     ? 'DNF'
                     : car.position === 1
@@ -125,6 +173,21 @@ export function ScreenRace() {
         <EventFeed />
       </div>
     </div>
+  );
+}
+
+/** Полоска пройденной дистанции — мелочь, но сразу читается с проектора. */
+function ProgressPips({ lap, total }: { lap: number; total: number }) {
+  return (
+    <span className="flex gap-[3px]">
+      {Array.from({ length: total }, (_, i) => (
+        <span
+          key={i}
+          className="h-1.5 w-2 rounded-sm"
+          style={{ background: i < lap ? '#e10600' : 'var(--color-line)' }}
+        />
+      ))}
+    </span>
   );
 }
 

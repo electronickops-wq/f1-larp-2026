@@ -24,16 +24,20 @@ export function QualiDriver() {
   const driver = state?.drivers.find((d) => d.id === me?.driverId);
   const team = state?.teams.find((x) => x.id === driver?.teamId);
 
-  // Ширина зелёной зоны зависит от эргономики кокпита — прокачка реально помогает.
+  /*
+   * Ширина зелёной зоны зависит от эргономики кокпита. Диапазон сдвинут вниз:
+   * прежняя зона в треть полосы прощала почти любой промах, и прокачка ничего
+   * не меняла. Теперь без вложений в болид целиться приходится всерьёз.
+   */
   const zoneWidth = useMemo(() => {
     const level = Math.max(0, team?.upgrades.reaction ?? 0);
-    return Math.min(0.34, 0.16 + level * 0.03);
+    return Math.min(0.22, 0.08 + level * 0.028);
   }, [team?.upgrades.reaction]);
 
   const zones = useMemo(
     () =>
       SECTOR_SWEEP_MS.map(() => {
-        const from = 0.28 + Math.random() * (0.66 - zoneWidth);
+        const from = 0.18 + Math.random() * (0.78 - zoneWidth);
         return { from, to: from + zoneWidth };
       }),
     // Новая раскладка зон на каждую попытку.
@@ -57,9 +61,23 @@ export function QualiDriver() {
   const best = quali.best[driver.id];
 
   const handleSector = (result: SweepResult) => {
-    const value = result.inside ? Math.max(0.7, result.accuracy) : result.accuracy * 0.6;
+    /*
+     * Решает близость к центру зоны, а не сам факт попадания.
+     * Раньше любое попадание давало минимум 0.7, поэтому край зоны и её середина
+     * стоили почти одинаково и круг превращался в формальность. Теперь внутри
+     * зоны цена хода плавно идёт от 0.5 на краю до 1.0 в центре.
+     */
+    const value = result.inside ? result.accuracy : result.accuracy * 0.45;
     const next = [...scores, value];
-    setFlash(result.inside ? t('qte.perfect') : result.timedOut ? t('qte.timeout') : t('qte.miss'));
+    setFlash(
+      result.timedOut
+        ? t('qte.timeout')
+        : !result.inside
+          ? t('qte.miss')
+          : result.accuracy >= 0.85
+            ? t('qte.perfect')
+            : t('qte.good'),
+    );
     setTimeout(() => setFlash(null), 700);
 
     if (next.length >= 3) {

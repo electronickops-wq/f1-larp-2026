@@ -84,16 +84,20 @@ function emitChallenge(
   const raining = state.race?.weather === 'RAIN';
 
   const windowMs = qteWindowMs(team, state.config, raining);
-  // Обгон и защита требуют попадания в интервал, остальное — простой отклик.
   const isInterval = kind === 'OVERTAKE' || kind === 'BATTERY';
-  const sweepMs = isInterval ? clamp(windowMs * 2.4, 1_200, 3_000) : windowMs;
+  // Маркер бежит быстрее — на глазок уже не поймать, нужна реакция.
+  const sweepMs = isInterval ? clamp(windowMs * 1.7, 900, 2_200) : windowMs;
 
   let targetFrom = 0;
   let targetTo = 1;
   if (isInterval) {
-    // Ширина зелёной зоны зависит от эргономики кокпита.
-    const width = clamp(0.16 + (team?.upgrades.reaction ?? 0) * 0.03, 0.12, 0.34);
-    targetFrom = 0.35 + Math.random() * (0.6 - width);
+    /*
+     * Зона заметно уже прежней, и расширяет её только эргономика кокпита:
+     * так прокачка болида становится единственным способом облегчить себе жизнь.
+     * Положение зоны гуляет по всей полосе, чтобы нельзя было бить по памяти.
+     */
+    const width = clamp(0.07 + (team?.upgrades.reaction ?? 0) * 0.028, 0.06, 0.21);
+    targetFrom = 0.2 + Math.random() * (0.75 - width);
     targetTo = targetFrom + width;
   }
 

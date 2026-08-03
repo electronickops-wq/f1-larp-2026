@@ -42,6 +42,23 @@ export function DriverPaddock() {
     <div className="space-y-4 px-4 py-4">
       <StatStrip money={driver.money} reputation={driver.reputation} color={team?.color} />
 
+      {/* Условия контракта — пилот должен знать, сколько ему платят. */}
+      {team && (
+        <div className="card-2 flex items-center gap-3 px-3 py-2.5">
+          <div className="min-w-0 flex-1">
+            <div className="text-[11px] uppercase tracking-widest text-muted">
+              {t('common.salary')}
+            </div>
+            <div className="text-[11px] text-muted">
+              {team.name} · {t('market.contractLeft', { n: driver.contract.racesLeft })}
+            </div>
+          </div>
+          <span className="num shrink-0 text-base font-bold">
+            {formatMoney(driver.contract.salaryPerRace)}
+          </span>
+        </div>
+      )}
+
       {/* --- PR --- */}
       <Section title={t('paddock.driver.pr')} subtitle={t('paddock.driver.prHint')}>
         <p className="mb-3 text-xs text-muted">

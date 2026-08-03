@@ -86,6 +86,18 @@ export function SweepBar({
           borderRight: `2px solid ${color}`,
         }}
       />
+      {/*
+        Осевая метка зоны. Попасть в зону мало — считается близость к центру,
+        поэтому целиться нужно именно сюда, и игрок должен эту точку видеть.
+      */}
+      <div
+        className="absolute inset-y-3 w-0.5"
+        style={{
+          left: `calc(${((targetFrom + targetTo) / 2) * 100}% - 1px)`,
+          background: color,
+          boxShadow: `0 0 10px ${color}`,
+        }}
+      />
       <div
         className="absolute inset-y-1 w-1.5 rounded-full bg-text shadow-[0_0_16px_rgba(255,255,255,0.7)]"
         style={{ left: `calc(${progress * 100}% - 3px)` }}

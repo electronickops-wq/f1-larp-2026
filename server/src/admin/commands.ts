@@ -26,7 +26,7 @@ import {
   startLights,
 } from '../sim/race.js';
 import { approveResult, moveResultEntry, stageResult } from '../sim/results.js';
-import { finishSeries, nextSeriesRound, startSeries } from '../series/index.js';
+import { finishSeries, startSeries } from '../series/index.js';
 
 /** Поля, которые дебаг-меню разрешено править напрямую. */
 const TEAM_PATCHABLE = new Set([
@@ -318,8 +318,6 @@ export async function handleAdminCommand(command: AdminCommand): Promise<Ack> {
     /* ---------------------- Сторонние серии --------------------- */
     case 'series.start':
       return startSeries(command.series);
-    case 'series.nextRound':
-      return nextSeriesRound();
     case 'series.finish':
       return finishSeries();
 

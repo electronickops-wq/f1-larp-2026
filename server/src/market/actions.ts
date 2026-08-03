@@ -12,6 +12,7 @@ import {
   type TransferOffer,
 } from '@f1/shared';
 import { store } from '../state/store.js';
+import { toastPlayer } from '../socket.js';
 import { syncSeatFlags } from '../state/init.js';
 import { currentPhase } from '../state/phase.js';
 import { carRating } from '../sim/performance.js';
@@ -252,6 +253,11 @@ function applyToTeam(player: Player, teamId: string, salaryPerRace: number, race
       return;
     }
 
+    if (driver.signedThisOffseason) {
+      result = { ok: false, errorKey: 'market.alreadySigned' };
+      return;
+    }
+
     const salary = Math.max(0, Math.round(salaryPerRace));
     const length = clamp(Math.round(races), 1, 6);
 
@@ -274,13 +280,14 @@ function applyToTeam(player: Player, teamId: string, salaryPerRace: number, race
 
     const decision = botTeamAccepts(state, team, driver, salary);
     if (decision.ok) {
-      // Освобождаем место, если оно занято ботом.
+      // Место освобождает сама команда — ИИ-директор жертвует слабейшим.
       if (seatsFree(state, team.id) <= 0) {
         const weakest = state.drivers
           .filter((d) => d.teamId === team.id && !d.isPlayer)
           .sort((a, b) => a.rating - b.rating)[0];
         if (weakest) moveDriver(state, weakest, null, weakest.contract.salaryPerRace, 0);
       }
+      driver.signedThisOffseason = true;
       moveDriver(state, driver, team.id, salary, length);
       newsTransfer(state, driver, team);
       result = { ok: true, messageKey: 'market.accepted', params: { name: team.name } };
@@ -307,6 +314,19 @@ function respondOffer(player: Player, offerId: string, accept: boolean): Ack {
 
     if (!accept) {
       offer.status = 'REJECTED';
+      const team = state.teams.find((t) => t.id === offer.teamId);
+      const driver = state.drivers.find((d) => d.id === offer.driverId);
+      if (offer.direction === 'TEAM_TO_DRIVER' && team?.directorPlayerId && driver) {
+        toastPlayer(
+          team.directorPlayerId,
+          'market.driverDeclined',
+          'warn',
+          { name: driverFullName(driver) },
+        );
+      }
+      if (offer.direction === 'DRIVER_TO_TEAM' && driver?.playerId && team) {
+        toastPlayer(driver.playerId, 'market.declined', 'warn', { name: team.name });
+      }
       result = { ok: true, messageKey: 'market.rejected' };
       return;
     }
@@ -315,21 +335,41 @@ function respondOffer(player: Player, offerId: string, accept: boolean): Ack {
     const team = state.teams.find((t) => t.id === offer.teamId);
     if (!driver || !team) return;
 
+    /*
+     * Место должно быть свободно на момент подписи. Раньше движок сам выкидывал
+     * слабейшего бота, и состав менялся за спиной у директора; теперь освобождать
+     * место — его осознанное решение, а выгнанный уходит в свободные агенты.
+     */
     if (driver.teamId !== team.id && seatsFree(state, team.id) <= 0) {
-      // Место успели занять — освобождаем за счёт слабейшего бота.
-      const weakest = state.drivers
-        .filter((d) => d.teamId === team.id && !d.isPlayer)
-        .sort((a, b) => a.rating - b.rating)[0];
-      if (weakest) moveDriver(state, weakest, null, weakest.contract.salaryPerRace, 0);
-      else {
-        result = { ok: false, errorKey: 'market.noSeat' };
-        return;
-      }
+      result = { ok: false, errorKey: 'market.noSeat' };
+      return;
+    }
+
+    // Игроку одна подпись за окно — и на входящее предложение это тоже распространяется.
+    if (driver.isPlayer && driver.signedThisOffseason) {
+      result = { ok: false, errorKey: 'market.alreadySigned' };
+      return;
     }
 
     offer.status = 'ACCEPTED';
+    if (driver.isPlayer) driver.signedThisOffseason = true;
     moveDriver(state, driver, team.id, offer.salaryPerRace, offer.races);
     newsTransfer(state, driver, team);
+
+    // Директор должен узнать об исходе, не переспрашивая вслух.
+    if (team.directorPlayerId) {
+      toastPlayer(
+        team.directorPlayerId,
+        'market.driverAccepted',
+        'success',
+        { name: driverFullName(driver) },
+      );
+    }
+    // И пилот тоже, если это он ждал ответа команды.
+    if (driver.playerId && offer.direction === 'DRIVER_TO_TEAM') {
+      toastPlayer(driver.playerId, 'market.accepted', 'success', { name: team.name });
+    }
+
     result = { ok: true, messageKey: 'market.signed', params: { name: driverFullName(driver) } };
   });
   return result;

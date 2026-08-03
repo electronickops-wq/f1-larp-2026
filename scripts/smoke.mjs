@@ -234,17 +234,15 @@ async function main() {
     for (const socket of drivers) await act(socket, { type: 'series.enter' });
     check((await admin(fia, { type: 'series.start', series: 'LE_MANS' })).ok, 'старт серии');
     await sleep(300);
-    for (const socket of drivers) await emit(socket, 'series:risk', { risk: [4, 3, 3] });
+
+    // Серия теперь играется той же мини-игрой, что квалификация: три сектора.
     for (const socket of drivers) {
-      socket.on('series:flash', ({ round, flashAt }) =>
-        setTimeout(
-          () => socket.emit('series:react', { round, reactionMs: 150 + Math.random() * 400 }, () => {}),
-          Math.max(0, flashAt - Date.now() + 150 + Math.random() * 400),
-        ),
-      );
+      await emit(socket, 'series:lap', {
+        sectors: [0.5 + Math.random() * 0.5, 0.5 + Math.random() * 0.5, 0.5 + Math.random() * 0.5],
+      });
+      await sleep(120);
     }
-    await admin(fia, { type: 'series.nextRound' });
-    await until(fia, (s) => s.series?.status === 'FINISHED', 40_000, 'итоги серии');
+    await until(fia, (s) => s.series?.status === 'FINISHED', 20_000, 'итоги серии');
     check((fia.state?.series?.standings?.length ?? 0) > 0, 'протокол серии заполнен');
   }
 

@@ -14,6 +14,9 @@ export function openMarket(state: GameState): MarketState {
   const drivers = driverStandings(state, season);
   const constructors = constructorStandings(state, season);
 
+  // Новое окно — новое право на одну подпись.
+  for (const driver of state.drivers) driver.signedThisOffseason = false;
+
   // Ожидания по зарплате подтягиваются к результатам сезона.
   for (const driver of state.drivers) {
     if (driver.isPlayer || driver.careerEnded) continue;

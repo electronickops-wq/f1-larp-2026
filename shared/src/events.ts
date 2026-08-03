@@ -50,6 +50,8 @@ export type TickCar = [
   /** мс до лидера */
   gapLeaderMs: number,
   tyreAge: number,
+  /** Прогресс по пит-лейну 0..1 — карта рисует по нему ползущую машину. */
+  pitProgress: number,
 ];
 
 export interface RaceInit {
@@ -148,7 +150,6 @@ export type AdminCommand =
   | { type: 'race.finish' }
   | { type: 'results.approve' }
   | { type: 'series.start'; series: SeriesId }
-  | { type: 'series.nextRound' }
   | { type: 'series.finish' }
   | { type: 'press.reward'; driverId: string; reputation: number; money: number }
   | { type: 'news.push'; ru: string; en: string; headlineRu: string; headlineEn: string }
@@ -201,7 +202,6 @@ export interface ServerToClient {
   'race:pitResolved': (p: { challengeId: string; lostMs: number }) => void;
 
   /* Сторонние серии */
-  'series:flash': (p: { round: number; flashAt: number }) => void;
 }
 
 export interface ClientToServer {
@@ -220,8 +220,8 @@ export interface ClientToServer {
 
   'quali:attempt': (p: { sectors: number[] }, ack: AckFn) => void;
 
-  'series:risk': (p: { risk: [number, number, number] }, ack: AckFn) => void;
-  'series:react': (p: { round: number; reactionMs: number }, ack: AckFn) => void;
+  /** Круг в сторонней серии: три точности по секторам, как в квалификации. */
+  'series:lap': (p: { sectors: number[] }, ack: AckFn) => void;
 }
 
 /** Комнаты Socket.IO. */
