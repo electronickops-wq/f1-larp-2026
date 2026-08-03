@@ -1,0 +1,13 @@
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+.env
+.env.local
+data/snapshots/
+data/*.json
+!data/.gitkeep
+.DS_Store
+Thumbs.db
+*.log
+.vite/

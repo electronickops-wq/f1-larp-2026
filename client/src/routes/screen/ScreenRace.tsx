@@ -1,0 +1,173 @@
+import { AnimatePresence, motion } from 'framer-motion';
+import { formatGap, formatLapTime, getTrack } from '@f1/shared';
+import { useApp } from '../../lib/store.js';
+import { useT } from '../../lib/i18n.js';
+import { useRaceCars, useRaceMeta, COMPOUND_COLOR, COMPOUND_LETTER } from '../../lib/raceView.js';
+import { TrackMap } from '../../components/TrackMap.js';
+
+/** Трансляция гонки на проектор: башня слева, трасса в центре, плашки событий. */
+export function ScreenRace() {
+  const t = useT();
+  const state = useApp((s) => s.state)!;
+  const race = state.race;
+  const cars = useRaceCars();
+  const meta = useRaceMeta();
+  if (!race) return null;
+
+  const track = getTrack(race.trackId);
+  const lap = Math.min(race.totalLaps, meta.leaderLap + 1);
+
+  return (
+    <div className="flex min-h-0 flex-1 gap-6">
+      {/* --- Тайминговая башня --- */}
+      <div className="flex w-[430px] shrink-0 flex-col overflow-hidden rounded-xl border border-line bg-surface/70">
+        <div className="flex items-baseline justify-between border-b border-line px-4 py-2">
+          <span className="display text-sm tracking-[0.16em] text-muted">{t('phase.race')}</span>
+          <span className="num text-lg font-bold">
+            {t('race.lapOf', { lap, total: race.totalLaps })}
+          </span>
+        </div>
+        <div className="min-h-0 flex-1 overflow-hidden">
+          {cars.map((car) => {
+            const driver = state.drivers.find((d) => d.id === car.driverId);
+            const team = state.teams.find((x) => x.id === car.teamId);
+            if (!driver) return null;
+            const retired = car.status === 'DNF';
+            return (
+              <motion.div
+                key={car.driverId}
+                layout
+                transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+                className={`flex items-center gap-2.5 border-b border-line/40 px-3 py-[7px] last:border-0 ${
+                  retired ? 'opacity-35' : ''
+                }`}
+              >
+                <span className="num w-6 text-right text-base font-bold text-muted">
+                  {car.position}
+                </span>
+                <span
+                  className="h-5 w-1.5 rounded"
+                  style={{ background: team?.color ?? 'var(--color-line)' }}
+                />
+                <span className="num w-7 text-center text-sm font-black text-muted">
+                  {driver.number}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-base font-bold uppercase tracking-tight">
+                  {driver.lastName}
+                </span>
+                {car.status === 'PIT_LANE' && (
+                  <span className="rounded bg-warn/25 px-1.5 text-[10px] font-black text-warn">
+                    PIT
+                  </span>
+                )}
+                <span
+                  className="num text-xs font-black"
+                  style={{ color: COMPOUND_COLOR[car.compound] }}
+                  title={`${car.tyreAge}`}
+                >
+                  {COMPOUND_LETTER[car.compound]}
+                  <span className="ml-0.5 text-[10px] text-muted">{car.tyreAge}</span>
+                </span>
+                <span className="num w-[74px] text-right text-sm">
+                  {retired
+                    ? 'DNF'
+                    : car.position === 1
+                      ? 'LEADER'
+                      : formatGap(car.gapLeaderMs) || '—'}
+                </span>
+              </motion.div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* --- Трасса --- */}
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        <div className="flex items-baseline gap-4">
+          <span className="display text-3xl">{track.name}</span>
+          <span className="text-xl text-muted">{track.country}</span>
+          {meta.fastestLap && (
+            <span className="ml-auto rounded bg-[#a855f7]/20 px-3 py-1 text-lg font-bold text-[#c084fc]">
+              {t('results.fastestLap')}{' '}
+              {state.drivers.find((d) => d.id === meta.fastestLap?.driverId)?.lastName}{' '}
+              {formatLapTime(meta.fastestLap.timeMs)}
+            </span>
+          )}
+        </div>
+
+        <div className="min-h-0 flex-1">
+          <TrackMap trackId={race.trackId} />
+        </div>
+
+        {/* Статусные плашки поверх картинки */}
+        <div className="pointer-events-none absolute inset-x-0 top-16 flex justify-center gap-4">
+          <AnimatePresence>
+            {meta.weather === 'RAIN' && (
+              <Flag key="rain" text={t('race.event.rainStart')} color="var(--color-accent)" />
+            )}
+            {meta.safetyCar === 'SC' && (
+              <Flag key="sc" text={t('race.event.sc')} color="var(--color-warn)" />
+            )}
+            {meta.safetyCar === 'VSC' && (
+              <Flag key="vsc" text={t('race.event.vsc')} color="var(--color-warn)" />
+            )}
+            {meta.status === 'RED_FLAG' && (
+              <Flag key="red" text={t('race.event.redFlag')} color="var(--color-bad)" />
+            )}
+          </AnimatePresence>
+        </div>
+
+        <EventFeed />
+      </div>
+    </div>
+  );
+}
+
+function Flag({ text, color }: { text: string; color: string }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -20 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -12 }}
+      className="display rounded-lg px-6 py-2 text-2xl tracking-[0.14em] text-black"
+      style={{ background: color }}
+    >
+      {text}
+    </motion.div>
+  );
+}
+
+/** Лента последних событий — то, что на трансляции читает комментатор. */
+function EventFeed() {
+  const t = useT();
+  const state = useApp((s) => s.state)!;
+  const events = useRaceMeta().events.slice(0, 4);
+  if (!events.length) return null;
+
+  return (
+    <div className="mt-2 flex flex-col gap-1.5">
+      <AnimatePresence initial={false}>
+        {events.map((event) => {
+          const driver = state.drivers.find((d) => d.id === event.driverId);
+          const other = state.drivers.find((d) => d.id === event.otherDriverId);
+          return (
+            <motion.div
+              key={event.id}
+              layout
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0 }}
+              className="flex items-center gap-3 rounded-lg bg-surface/80 px-4 py-1.5 text-lg"
+            >
+              <span className="display text-sm tracking-[0.14em] text-muted">
+                {t(event.textKey)}
+              </span>
+              {driver && <span className="font-bold">{driver.lastName}</span>}
+              {other && <span className="text-muted">← {other.lastName}</span>}
+            </motion.div>
+          );
+        })}
+      </AnimatePresence>
+    </div>
+  );
+}

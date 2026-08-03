@@ -1,0 +1,24 @@
+# Деплой одним сервисом: Express отдаёт собранный клиент и держит WebSocket.
+#
+# ВАЖНО: на бесплатном плане Render усыпляет сервис после 15 минут простоя
+# и теряет состояние в памяти. Для боевой игры нужен платный инстанс
+# (plan: starter) либо регулярный пинг /api/health.
+services:
+  - type: web
+    name: f1-larp
+    runtime: node
+    plan: starter
+    region: frankfurt
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: '22'
+    # Автосохранение и снапшоты переживают перезапуск только на диске.
+    disk:
+      name: f1-data
+      mountPath: /opt/render/project/src/data
+      sizeGB: 1

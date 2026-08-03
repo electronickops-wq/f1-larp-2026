@@ -1,0 +1,196 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-bg: #08090d;
+  --color-surface: #12141c;
+  --color-surface2: #1a1d28;
+  --color-line: #262a38;
+  --color-text: #e9ecf5;
+  --color-muted: #8b91a7;
+  --color-brand: #e10600;
+  --color-accent: #00e0ff;
+  --color-good: #24d07a;
+  --color-warn: #ffb020;
+  --color-bad: #ff4d4d;
+
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Consolas, monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+}
+
+/* Телефоны: никаких случайных выделений и зумов по двойному тапу во время QTE. */
+button,
+.no-select {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+/* --- Типографика трансляции --- */
+.display {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono);
+}
+
+/* --- Поверхности --- */
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+}
+
+.card-2 {
+  background: var(--color-surface2);
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+}
+
+/* --- Кнопки --- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface2);
+  color: var(--color-text);
+  font-weight: 600;
+  font-size: 15px;
+  cursor: pointer;
+  transition:
+    transform 80ms ease,
+    filter 120ms ease,
+    background 120ms ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--color-brand);
+  border-color: transparent;
+  color: #fff;
+}
+
+.btn-accent {
+  background: var(--color-accent);
+  border-color: transparent;
+  color: #06222a;
+}
+
+.btn-ghost {
+  background: transparent;
+}
+
+.btn-danger {
+  background: transparent;
+  border-color: var(--color-bad);
+  color: var(--color-bad);
+}
+
+/* --- Поля --- */
+.input {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface2);
+  color: var(--color-text);
+  font-size: 16px; /* < 16px заставляет iOS зумить при фокусе */
+  outline: none;
+}
+
+.input:focus {
+  border-color: var(--color-accent);
+}
+
+/* --- Скроллбары --- */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-line);
+  border-radius: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* --- Бегущая строка трансляции --- */
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.marquee-track {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: marquee 40s linear infinite;
+}
+
+/* --- Пульсация «в эфире» --- */
+@keyframes livePulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.live-dot {
+  animation: livePulse 1.4s ease-in-out infinite;
+}
+
+/* --- Экран проектора: масштаб под 1920×1080 --- */
+.screen-root {
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background:
+    radial-gradient(1200px 700px at 20% -10%, rgba(225, 6, 0, 0.16), transparent 60%),
+    radial-gradient(1000px 600px at 100% 110%, rgba(0, 224, 255, 0.1), transparent 60%),
+    var(--color-bg);
+}
