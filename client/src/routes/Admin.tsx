@@ -443,6 +443,8 @@ function DebugTab({ send }: { send: Send }) {
         )}
       </Section>
 
+      <ConfigSection send={send} />
+
       <Section title="Reset">
         <button
           className="btn btn-danger w-full"
@@ -454,6 +456,77 @@ function DebugTab({ send }: { send: Send }) {
         </button>
       </Section>
     </>
+  );
+}
+
+/**
+ * Тайминги на ходу. Прогонять репетицию на боевых числах невозможно — одна гонка
+ * это десять кругов по минуте, — поэтому здесь же лежит переключатель тестового
+ * режима, ужимающий уик-энд до нескольких минут.
+ */
+function ConfigSection({ send }: { send: Send }) {
+  const t = useT();
+  const config = useApp((s) => s.state!.config);
+
+  const patch = (p: Record<string, number>) => void send({ type: 'debug.patchConfig', patch: p });
+
+  const testing = config.totalLaps <= 4;
+
+  return (
+    <Section title={t('admin.timings')} subtitle={t('admin.timingsHint')}>
+      <div className="space-y-2">
+        <NumberField
+          label={t('admin.cfg.totalLaps')}
+          value={config.totalLaps}
+          onCommit={(v) => patch({ totalLaps: Math.max(1, v) })}
+        />
+        <NumberField
+          label={t('admin.cfg.lapSeconds')}
+          value={Math.round(config.lapDurationMs / 1000)}
+          onCommit={(v) => patch({ lapDurationMs: Math.max(5, v) * 1000 })}
+        />
+        <NumberField
+          label={t('admin.cfg.paddockMinutes')}
+          value={Math.round(config.paddockDurationMs / 60_000)}
+          onCommit={(v) => patch({ paddockDurationMs: Math.max(1, v) * 60_000 })}
+        />
+        <NumberField
+          label={t('admin.cfg.qteMin')}
+          value={Math.round(config.qteIntervalMinMs / 1000)}
+          onCommit={(v) => patch({ qteIntervalMinMs: Math.max(1, v) * 1000 })}
+        />
+        <NumberField
+          label={t('admin.cfg.qteMax')}
+          value={Math.round(config.qteIntervalMaxMs / 1000)}
+          onCommit={(v) => patch({ qteIntervalMaxMs: Math.max(2, v) * 1000 })}
+        />
+      </div>
+
+      <button
+        className={`btn mt-3 w-full ${testing ? 'btn-danger' : 'btn-accent'}`}
+        onClick={() =>
+          patch(
+            testing
+              ? {
+                  totalLaps: 10,
+                  lapDurationMs: 60_000,
+                  paddockDurationMs: 10 * 60_000,
+                  qteIntervalMinMs: 5_000,
+                  qteIntervalMaxMs: 8_000,
+                }
+              : {
+                  totalLaps: 3,
+                  lapDurationMs: 15_000,
+                  paddockDurationMs: 3 * 60_000,
+                  qteIntervalMinMs: 2_000,
+                  qteIntervalMaxMs: 4_000,
+                },
+          )
+        }
+      >
+        {testing ? t('admin.cfg.toBattle') : t('admin.cfg.toTesting')}
+      </button>
+    </Section>
   );
 }
 

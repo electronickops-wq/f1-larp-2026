@@ -15,7 +15,11 @@
     "dev:client": "npm run dev --workspace client",
     "build": "npm run build --workspace client",
     "start": "npm run start --workspace server",
-    "typecheck": "tsc -b --pretty"
+    "typecheck": "npm run typecheck --workspace server && npm run typecheck --workspace client",
+    "lan": "node scripts/lan.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "rehearse": "node scripts/rehearse.mjs",
+    "reset": "node scripts/reset.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",

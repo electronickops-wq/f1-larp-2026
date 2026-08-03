@@ -4,6 +4,11 @@ import type { Ack, AdminCommand, PlayerAction } from '@f1/shared';
 /**
  * В деве Vite проксирует /socket.io на бэкенд, в проде клиент и сервер живут
  * на одном origin — поэтому адрес не задаётся явно нигде.
+ *
+ * Сокет пробуется первым, HTTP-опрос — запасной. Порядок именно такой, потому что
+ * туннели вроде localtunnel прекрасно проксируют WebSocket и наглухо вешают
+ * длинный опрос: с умолчанием socket.io (опрос первым) клиент через такой туннель
+ * просто не подключится. На сетях, где режут WebSocket, откат на опрос отработает сам.
  */
 export const socket: Socket = io({
   autoConnect: true,
@@ -11,6 +16,9 @@ export const socket: Socket = io({
   reconnection: true,
   reconnectionDelay: 400,
   reconnectionDelayMax: 3000,
+  // Праздник не должен кончиться из-за того, что клиент сдался переподключаться.
+  reconnectionAttempts: Infinity,
+  timeout: 12_000,
 });
 
 /* ------------------------------------------------------------------ */

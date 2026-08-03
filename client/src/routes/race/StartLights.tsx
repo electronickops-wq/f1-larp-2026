@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
+import { START_LIGHTS } from '@f1/shared';
 import { useApp } from '../../lib/store.js';
 import { useT } from '../../lib/i18n.js';
 import { api, serverNow } from '../../lib/socket.js';
 
-const LIGHT_COUNT = 5;
-const LIGHT_STEP_MS = 1000;
+const { count: LIGHT_COUNT, stepMs: LIGHT_STEP_MS } = START_LIGHTS;
 
 /**
  * Гашение огней. Тайминг у всех одинаковый, потому что считается от серверного

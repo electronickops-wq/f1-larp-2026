@@ -1,6 +1,9 @@
+import { useState } from 'react';
 import { getPhase } from '@f1/shared';
 import { useApp } from '../lib/store.js';
 import { useT } from '../lib/i18n.js';
+import { useWakeLock } from '../lib/wakeLock.js';
+import { cue, setSoundEnabled, soundEnabled } from '../lib/feedback.js';
 import { PhaseHeader } from '../components/PhaseHeader.js';
 import { Section, Empty } from '../components/ui.js';
 import { ResultsTable } from '../components/ResultsTable.js';
@@ -20,6 +23,15 @@ export function Player() {
   const state = useApp((s) => s.state);
   const me = useApp((s) => s.me);
   const logout = useApp((s) => s.logout);
+
+  const phaseKind = state ? getPhase(state.phaseIndex).kind : null;
+  // Экран держим там, где решают доли секунды. В паддоке пусть гаснет: игроки
+  // ходят по площадке и разговаривают, а батарея нужна до конца вечера.
+  const needsScreen =
+    phaseKind === 'QUALIFYING' ||
+    phaseKind === 'RACE' ||
+    (phaseKind === 'PADDOCK' && Boolean(state?.series) && state?.series?.status !== 'OPEN');
+  useWakeLock(needsScreen);
 
   if (!state || !me) {
     return (
@@ -85,14 +97,52 @@ export function Player() {
 
   return (
     <div className="min-h-dvh pb-16">
+      <ConnectionBanner />
       <PhaseHeader />
       {content}
-      <footer className="px-4 py-6">
+      <footer className="space-y-3 px-4 py-6">
+        <SoundToggle />
         <button className="btn btn-ghost w-full text-xs text-muted" onClick={() => void logout()}>
           {t('join.leave')}
         </button>
       </footer>
     </div>
+  );
+}
+
+/**
+ * Обрыв связи должен быть виден мгновенно: иначе игрок будет жать на кнопки,
+ * не понимая, почему ничего не происходит, и решит, что игра сломалась.
+ */
+function ConnectionBanner() {
+  const t = useT();
+  const connected = useApp((s) => s.connected);
+  if (connected) return null;
+
+  return (
+    <div className="sticky top-0 z-50 flex items-center justify-center gap-2 bg-bad px-4 py-2 text-xs font-semibold text-white">
+      <span className="size-2 animate-pulse rounded-full bg-white" />
+      {t('common.reconnecting')}
+    </div>
+  );
+}
+
+function SoundToggle() {
+  const t = useT();
+  const [on, setOn] = useState(soundEnabled());
+
+  return (
+    <button
+      className="btn btn-ghost w-full text-xs"
+      onClick={() => {
+        const next = !on;
+        setSoundEnabled(next);
+        setOn(next);
+        if (next) cue('good');
+      }}
+    >
+      {on ? t('common.soundOn') : t('common.soundOff')}
+    </button>
   );
 }
 

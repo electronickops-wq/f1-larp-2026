@@ -3,6 +3,7 @@ import {
   gaussian,
   getTrack,
   makeId,
+  START_LIGHTS,
   type Ack,
   type CarState,
   type Compound,
@@ -182,7 +183,11 @@ export function startLights(): Ack {
 
   const sequenceStartAt = Date.now() + 2_000;
   // Пять огней по секунде, затем непредсказуемая пауза — как в настоящей F1.
-  const lightsOutAt = sequenceStartAt + 5_000 + 200 + Math.round(Math.random() * 2_300);
+  const lightsOutAt =
+    sequenceStartAt +
+    START_LIGHTS.count * START_LIGHTS.stepMs +
+    START_LIGHTS.holdMinMs +
+    Math.round(Math.random() * (START_LIGHTS.holdMaxMs - START_LIGHTS.holdMinMs));
 
   store.mutate((s) => {
     if (!s.race) return;

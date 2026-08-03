@@ -8,7 +8,21 @@ import type {
   QteChallenge,
 } from '@f1/shared';
 import type { RaceInit, RaceTick } from '@f1/shared';
+import { START_LIGHTS } from '@f1/shared';
 import { api, socket, syncClock } from './socket.js';
+import { cue, scheduleCue, unlockAudio } from './feedback.js';
+
+const { count: LIGHT_COUNT, stepMs: LIGHT_STEP_MS } = START_LIGHTS;
+
+/**
+ * Отложенные сигналы. Красные флаги перезапускают старт, и без отмены старая
+ * последовательность запищала бы поверх новой.
+ */
+const cueTimers: ReturnType<typeof setTimeout>[] = [];
+
+function clearCues(): void {
+  while (cueTimers.length) clearTimeout(cueTimers.pop()!);
+}
 
 const STORAGE_CODE = 'f1larp.code';
 const STORAGE_LANG = 'f1larp.lang';
@@ -78,6 +92,9 @@ export const useApp = create<AppStore>((set, get) => ({
 
   login: async (code) => {
     set({ authPending: true, authError: null });
+    // Вход — единственный гарантированный жест пользователя за партию.
+    // Браузеры разрешают звук только после такого, второго шанса может не быть.
+    void unlockAudio();
     const ack = await api.auth(code, get().lang);
     set({ authPending: false });
     if (!ack.ok) {
@@ -134,22 +151,43 @@ export function wireSocket(): void {
     }
   });
 
-  socket.on('toast', (t: Omit<Toast, 'id'>) => useApp.getState().pushToast(t));
+  socket.on('toast', (t: Omit<Toast, 'id'>) => {
+    useApp.getState().pushToast(t);
+    // Важное — штрафы, провалившиеся акции — должно долетать и без взгляда на экран.
+    if (t.tone === 'warn' || t.tone === 'error') cue('alert');
+  });
   socket.on('news', (_item: NewsItem) => {
     /* Лента приходит внутри state — отдельное событие держим для будущих алертов. */
   });
 
-  socket.on('race:init', (init: RaceInit) => useApp.setState({ raceInit: init, tick: null }));
+  socket.on('race:init', (init: RaceInit) => {
+    clearCues();
+    useApp.setState({ raceInit: init, tick: null });
+  });
   socket.on('race:tick', (tick: RaceTick) => useApp.setState({ tick }));
-  socket.on(
-    'race:lights',
-    (lights: { sequenceStartAt: number; lightsOutAt: number }) => useApp.setState({ lights }),
-  );
-  socket.on('race:qte', (challenge: QteChallenge) => useApp.setState({ qte: challenge }));
-  socket.on('race:pit', (challenge: PitChallenge) => useApp.setState({ pit: challenge }));
-  socket.on('series:flash', (p: { round: number; flashAt: number }) =>
-    useApp.setState({ seriesFlashAt: p }),
-  );
+  socket.on('race:lights', (lights: { sequenceStartAt: number; lightsOutAt: number }) => {
+    useApp.setState({ lights });
+    clearCues();
+    // Сигналы совпадают с загорающимися огнями (шаг ровно секунда, см. StartLights),
+    // а финальный тон — с гашением. Слушая, стартовать можно не глядя на экран.
+    for (let i = 1; i <= LIGHT_COUNT; i++) {
+      cueTimers.push(scheduleCue(lights.sequenceStartAt + i * LIGHT_STEP_MS, 'lightOn'));
+    }
+    cueTimers.push(scheduleCue(lights.lightsOutAt, 'lightsOut'));
+  });
+  socket.on('race:qte', (challenge: QteChallenge) => {
+    useApp.setState({ qte: challenge });
+    // Сигнал приурочен к моменту, когда вызов становится активным, а не к приходу пакета.
+    scheduleCue(challenge.activeAt, challenge.kind === 'OVERTAKE' ? 'qteUrgent' : 'qte');
+  });
+  socket.on('race:pit', (challenge: PitChallenge) => {
+    useApp.setState({ pit: challenge });
+    cue('pit');
+  });
+  socket.on('series:flash', (p: { round: number; flashAt: number }) => {
+    useApp.setState({ seriesFlashAt: p });
+    scheduleCue(p.flashAt, 'qteUrgent');
+  });
 }
 
 /** Есть ли сохранённый код — чтобы не показывать экран входа лишний раз. */

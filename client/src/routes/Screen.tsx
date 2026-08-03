@@ -12,6 +12,7 @@ import {
 import { useApp } from '../lib/store.js';
 import { useT, useLang } from '../lib/i18n.js';
 import { api } from '../lib/socket.js';
+import { useWakeLock } from '../lib/wakeLock.js';
 import { ScreenQuali } from './screen/ScreenQuali.js';
 import { ScreenRace } from './screen/ScreenRace.js';
 import { ScreenResults } from './screen/ScreenResults.js';
@@ -22,6 +23,9 @@ const NEWS_ROTATE_MS = 9000;
 export function Screen() {
   const state = useApp((s) => s.state);
   const connected = useApp((s) => s.connected);
+
+  // Проектор гореть должен весь вечер: заставка посреди подиума всё испортит.
+  useWakeLock(true);
 
   useEffect(() => {
     if (connected) void api.auth('SCREEN');
